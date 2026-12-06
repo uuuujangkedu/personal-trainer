@@ -1,0 +1,14 @@
+{
+  "name": "personal-trainer-strava",
+  "version": "1.0.0",
+  "description": "Simple Personal Trainer web & mobile PWA app integrated with Strava",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

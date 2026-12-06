@@ -1,0 +1,333 @@
+const state = {
+  status: null,
+  dashboard: null,
+  demoMode: false,
+  activeTab: "coach",
+  filterType: "ALL",
+};
+
+const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+
+function formatDuration(sec) {
+  if (!sec || sec <= 0) return "-";
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}j ${String(m).padStart(2, "0")}m`;
+  return `${m}m ${String(s).padStart(2, "0")}d`;
+}
+
+function formatPace(speedMs) {
+  if (!speedMs || speedMs <= 0) return "-";
+  const secPerKm = 1000 / speedMs;
+  const mins = Math.floor(secPerKm / 60);
+  const secs = Math.round(secPerKm % 60);
+  if (secs === 60) return `${mins + 1}:00 /km`;
+  return `${mins}:${String(secs).padStart(2, "0")} /km`;
+}
+
+function formatPaceFromSec(secPerKm) {
+  if (!secPerKm || secPerKm <= 0) return "-";
+  const mins = Math.floor(secPerKm / 60);
+  const secs = Math.round(secPerKm % 60);
+  return `${mins}:${String(secs).padStart(2, "0")} /km`;
+}
+
+function formatDate(isoStr) {
+  if (!isoStr) return "-";
+  const d = new Date(isoStr);
+  return d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll(".tab-panel").forEach((el) => {
+    el.classList.toggle("active", el.id === `tab-${tabName}`);
+  });
+  document.querySelectorAll(".nav-btn, .mobile-nav-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+}
+
+function renderDailyBars(dailyKm) {
+  const container = document.getElementById("daily-bars");
+  const maxKm = Math.max(5, ...dailyKm);
+  container.innerHTML = dailyKm
+    .map((km, idx) => {
+      const pct = km > 0 ? Math.max(14, Math.round((km / maxKm) * 100)) : 8;
+      return `
+        <div class="day-col" title="${DAY_LABELS[idx]}: ${km.toFixed(1)} km">
+          <div class="day-bar ${km === 0 ? "empty" : ""}" style="height: ${pct}%"></div>
+          <span class="day-label">${DAY_LABELS[idx]}</span>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderActivityRow(act) {
+  const distKm = act.distance ? `${(act.distance / 1000).toFixed(2)} km` : formatDuration(act.moving_time);
+  const pace = act.distance > 0 && /run/i.test(act.sport_type || act.type) ? formatPace(act.average_speed) : act.sport_type || act.type;
+  const hr = act.average_heartrate ? ` • ${Math.round(act.average_heartrate)} bpm` : "";
+
+  return `
+    <button class="activity-item" type="button" data-activity-id="${act.id}">
+      <div>
+        <div class="activity-title">${escapeHtml(act.name)}</div>
+        <div class="activity-meta">${formatDate(act.start_date_local)} • ${escapeHtml(act.sport_type || act.type)}${hr}</div>
+      </div>
+      <div class="activity-metrics">
+        <div class="activity-dist">${distKm}</div>
+        <div class="activity-sub">${formatDuration(act.moving_time)} • ${pace}</div>
+      </div>
+    </button>
+  `;
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderDashboard(data) {
+  state.dashboard = data;
+  const { athlete, stats, activities, plan, coaching, demo } = data;
+
+  document.getElementById("demo-bar").classList.toggle("hidden", !demo);
+  document.getElementById("athlete-subtitle").textContent = athlete
+    ? `${athlete.firstname} ${athlete.lastname}${demo ? " (Demo)" : ""}`
+    : "Personal Trainer";
+
+  // Next workout recommendation
+  document.getElementById("next-badge").textContent = coaching.nextWorkout.badge;
+  document.getElementById("next-title").textContent = coaching.nextWorkout.title;
+  document.getElementById("next-reason").textContent = coaching.nextWorkout.reason;
+  document.getElementById("next-duration").textContent = coaching.nextWorkout.duration;
+  document.getElementById("next-intensity").textContent = coaching.nextWorkout.intensity;
+
+  const days = coaching.metrics.daysSinceLast;
+  document.getElementById("days-since-chip").textContent =
+    days === null ? "Belum ada data" : days === 0 ? "Latihan hari ini" : `${days} hari lalu`;
+
+  // Weekly progress
+  document.getElementById("week-km").textContent = coaching.weekly.distanceKm.toFixed(1);
+  document.getElementById("week-target-km").textContent = coaching.weekly.targetKm;
+  document.getElementById("week-pct").textContent = `${coaching.weekly.progressPct}%`;
+  document.getElementById("week-progress-fill").style.width = `${coaching.weekly.progressPct}%`;
+  document.getElementById("load-note").textContent = coaching.loadNote;
+  renderDailyBars(coaching.weekly.dailyRunKm);
+
+  // Summary stat cards
+  document.getElementById("stat-sessions").textContent = `${coaching.weekly.sessions} / ${coaching.weekly.targetSessions}`;
+  document.getElementById("stat-pace").textContent = formatPaceFromSec(coaching.metrics.avgPaceSec);
+  document.getElementById("stat-hr").textContent = coaching.metrics.avgHr ? `${coaching.metrics.avgHr} bpm` : "-";
+  const ytdKm = stats?.ytd_run_totals?.distance ? `${(stats.ytd_run_totals.distance / 1000).toFixed(0)} km` : "-";
+  document.getElementById("stat-ytd").textContent = ytdKm;
+
+  // Recent 5 activities on Coach tab
+  const coachList = document.getElementById("coach-recent-list");
+  coachList.innerHTML = activities.length
+    ? activities.slice(0, 5).map(renderActivityRow).join("")
+    : `<p class="muted">Belum ada aktivitas tercatat.</p>`;
+
+  // Filtered activities on Activities tab
+  renderActivitiesList();
+
+  // Plan form
+  document.getElementById("plan-goal").value = plan.goalName || "";
+  document.getElementById("plan-km").value = plan.weeklyDistanceKm || 25;
+  document.getElementById("plan-sessions").value = plan.weeklySessions || 4;
+  document.getElementById("plan-day").value = plan.preferredLongRunDay || "Minggu";
+}
+
+function renderActivitiesList() {
+  const listEl = document.getElementById("activities-list");
+  const all = state.dashboard?.activities || [];
+  const filtered =
+    state.filterType === "ALL"
+      ? all
+      : all.filter((a) => (a.sport_type || a.type) === state.filterType);
+
+  listEl.innerHTML = filtered.length
+    ? filtered.map(renderActivityRow).join("")
+    : `<p class="muted">Tidak ada aktivitas untuk filter ini.</p>`;
+}
+
+function openActivityModal(activityId) {
+  const act = (state.dashboard?.activities || []).find((a) => String(a.id) === String(activityId));
+  if (!act) return;
+
+  document.getElementById("modal-type").textContent = act.sport_type || act.type;
+  document.getElementById("modal-title").textContent = act.name;
+  document.getElementById("modal-date").textContent = formatDate(act.start_date_local);
+
+  const items = [
+    ["Jarak", act.distance ? `${(act.distance / 1000).toFixed(2)} km` : "-"],
+    ["Moving Time", formatDuration(act.moving_time)],
+    ["Elapsed Time", formatDuration(act.elapsed_time)],
+    ["Pace Rata-rata", formatPace(act.average_speed)],
+    ["Avg Heart Rate", act.average_heartrate ? `${Math.round(act.average_heartrate)} bpm` : "-"],
+    ["Max Heart Rate", act.max_heartrate ? `${Math.round(act.max_heartrate)} bpm` : "-"],
+    ["Elevation Gain", `${Math.round(act.total_elevation_gain || 0)} m`],
+    ["Energi", act.kilojoules ? `${Math.round(act.kilojoules)} kJ` : "-"],
+  ];
+
+  document.getElementById("modal-body").innerHTML = items
+    .map(
+      ([label, value]) => `
+      <div class="detail-box">
+        <span>${label}</span>
+        <strong>${value}</strong>
+      </div>
+    `
+    )
+    .join("");
+
+  document.getElementById("detail-modal").classList.remove("hidden");
+}
+
+function closeActivityModal() {
+  document.getElementById("detail-modal").classList.add("hidden");
+}
+
+function renderConnectionSection(status) {
+  const lanList = document.getElementById("lan-urls-list");
+  const urls = status.lanUrls?.length ? status.lanUrls : [`http://localhost:${status.port || 3000}`];
+  lanList.innerHTML = urls.map((u) => `<li><code>${escapeHtml(u)}</code></li>`).join("");
+
+  const box = document.getElementById("connection-box");
+  if (status.connected) {
+    box.innerHTML = `
+      <div>
+        <span class="badge badge-ok">Terhubung ke Strava</span>
+        <p class="muted small-note">Token otomatis diperbarui saat kedaluwarsa.</p>
+      </div>
+      <button id="disconnect-btn" class="btn btn-secondary" type="button">Putuskan Koneksi</button>
+    `;
+    document.getElementById("disconnect-btn").addEventListener("click", async () => {
+      await fetch("/api/disconnect", { method: "POST" });
+      await initApp();
+    });
+  } else {
+    box.innerHTML = `
+      <div>
+        <span class="badge badge-warn">${status.configured ? "Siap Login" : ".env Belum Diisi"}</span>
+        <p class="muted small-note">${
+          status.configured
+            ? "Klik Hubungkan Strava untuk otorisasi."
+            : "Isi STRAVA_CLIENT_ID & STRAVA_CLIENT_SECRET di file .env terlebih dahulu."
+        }</p>
+      </div>
+      <a class="btn btn-primary" href="/auth/strava">Hubungkan Strava</a>
+    `;
+  }
+}
+
+async function loadDashboard(forceRefresh = false) {
+  const query = state.demoMode
+    ? "?demo=1"
+    : forceRefresh
+    ? "?refresh=1"
+    : "";
+  const res = await fetch(`/api/dashboard${query}`);
+  if (res.status === 401) {
+    document.getElementById("setup-banner").classList.remove("hidden");
+    document.getElementById("athlete-subtitle").textContent = "Belum terhubung ke Strava";
+    return;
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    document.getElementById("athlete-subtitle").textContent = err.error || "Gagal memuat data";
+    return;
+  }
+  document.getElementById("setup-banner").classList.add("hidden");
+  const data = await res.json();
+  renderDashboard(data);
+}
+
+async function initApp() {
+  const statusRes = await fetch("/api/status");
+  state.status = await statusRes.json();
+  renderConnectionSection(state.status);
+
+  const connectBtn = document.getElementById("connect-strava-btn");
+  if (!state.status.configured) {
+    connectBtn.classList.add("hidden");
+    document.getElementById("setup-message").innerHTML =
+      "Salin <code>.env.example</code> menjadi <code>.env</code>, lalu isi <code>STRAVA_CLIENT_ID</code> dan <code>STRAVA_CLIENT_SECRET</code> Anda dan restart server. Atau coba <strong>Mode Demo</strong> dulu.";
+  } else {
+    connectBtn.classList.remove("hidden");
+  }
+
+  await loadDashboard();
+}
+
+// Event listeners
+document.querySelectorAll(".nav-btn, .mobile-nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+document.querySelectorAll("[data-jump]").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.jump));
+});
+
+document.querySelectorAll(".filter-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.filterType = chip.dataset.type;
+    document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c === chip));
+    renderActivitiesList();
+  });
+});
+
+document.addEventListener("click", (e) => {
+  const item = e.target.closest("[data-activity-id]");
+  if (item) {
+    openActivityModal(item.dataset.activityId);
+  }
+});
+
+document.getElementById("modal-close-btn").addEventListener("click", closeActivityModal);
+document.getElementById("modal-close-bg").addEventListener("click", closeActivityModal);
+
+document.getElementById("refresh-btn").addEventListener("click", () => loadDashboard(true));
+
+document.getElementById("demo-btn").addEventListener("click", async () => {
+  state.demoMode = true;
+  await loadDashboard();
+});
+
+document.getElementById("exit-demo-btn").addEventListener("click", async () => {
+  state.demoMode = false;
+  await loadDashboard();
+});
+
+document.getElementById("plan-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    goalName: document.getElementById("plan-goal").value.trim(),
+    weeklyDistanceKm: Number(document.getElementById("plan-km").value),
+    weeklySessions: Number(document.getElementById("plan-sessions").value),
+    preferredLongRunDay: document.getElementById("plan-day").value,
+  };
+  const res = await fetch("/api/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok) {
+    const msg = document.getElementById("plan-saved-msg");
+    msg.classList.remove("hidden");
+    setTimeout(() => msg.classList.add("hidden"), 2500);
+    await loadDashboard(true);
+  }
+});
+
+initApp();

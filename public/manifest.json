@@ -1,0 +1,17 @@
+{
+  "name": "Personal Trainer — Strava Coach",
+  "short_name": "PT Coach",
+  "description": "Aplikasi Personal Trainer simpel yang terhubung dengan Strava untuk web & smartphone.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#fc4c02",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

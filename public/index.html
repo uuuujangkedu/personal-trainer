@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#fc4c02" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Personal Trainer — Strava Coach</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">PT</span>
+        <div>
+          <h1>Personal Trainer</h1>
+          <p id="athlete-subtitle" class="subtitle">Memuat status...</p>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Navigasi utama">
+        <button class="nav-btn active" data-tab="coach">Coach</button>
+        <button class="nav-btn" data-tab="activities">Aktivitas</button>
+        <button class="nav-btn" data-tab="plan">Target &amp; Setup</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="btn btn-ghost" type="button" title="Muat ulang data">Sync</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="setup-banner" class="card setup-card hidden">
+      <div class="setup-header">
+        <span class="badge badge-warn">Belum Terhubung</span>
+        <h2>Hubungkan Akun Strava Anda</h2>
+        <p id="setup-message">
+          Isi <code>STRAVA_CLIENT_ID</code> dan <code>STRAVA_CLIENT_SECRET</code> di file <code>.env</code>, lalu klik tombol di bawah untuk login Strava.
+        </p>
+      </div>
+      <div class="setup-actions">
+        <a id="connect-strava-btn" class="btn btn-primary" href="/auth/strava">Hubungkan Strava</a>
+        <button id="demo-btn" class="btn btn-secondary" type="button">Lihat Mode Demo</button>
+      </div>
+    </section>
+
+    <section id="demo-bar" class="demo-bar hidden">
+      <span>Sedang menampilkan <strong>Mode Demo</strong> (data contoh).</span>
+      <button id="exit-demo-btn" class="btn-link" type="button">Kembali ke Akun Asli</button>
+    </section>
+
+    <!-- TAB: COACH -->
+    <section id="tab-coach" class="tab-panel active">
+      <div class="grid-two">
+        <article class="card highlight-card">
+          <div class="card-head">
+            <span id="next-badge" class="badge badge-accent">Rekomendasi</span>
+            <span id="days-since-chip" class="chip">-</span>
+          </div>
+          <h2 id="next-title">Memuat rekomendasi...</h2>
+          <p id="next-reason" class="muted"></p>
+          <dl class="mini-specs">
+            <div>
+              <dt>Durasi</dt>
+              <dd id="next-duration">-</dd>
+            </div>
+            <div>
+              <dt>Intensitas</dt>
+              <dd id="next-intensity">-</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Progress Minggu Ini</h3>
+            <span id="week-pct" class="stat-pill">0%</span>
+          </div>
+          <div class="big-metric">
+            <span id="week-km">0</span>
+            <span class="unit">/ <span id="week-target-km">25</span> km</span>
+          </div>
+          <div class="progress-track" aria-label="Progress jarak mingguan">
+            <div id="week-progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <p id="load-note" class="muted small-note"></p>
+          <div id="daily-bars" class="daily-bars" aria-label="Jarak lari harian Senin sampai Minggu"></div>
+        </article>
+      </div>
+
+      <div class="stats-row">
+        <article class="card stat-card">
+          <span class="stat-label">Sesi Minggu Ini</span>
+          <strong id="stat-sessions" class="stat-value">0 / 4</strong>
+        </article>
+        <article class="card stat-card">
+          <span class="stat-label">Rata-rata Pace (Lari)</span>
+          <strong id="stat-pace" class="stat-value">-</strong>
+        </article>
+        <article class="card stat-card">
+          <span class="stat-label">Rata-rata HR (Lari)</span>
+          <strong id="stat-hr" class="stat-value">-</strong>
+        </article>
+        <article class="card stat-card">
+          <span class="stat-label">Total Lari YTD</span>
+          <strong id="stat-ytd" class="stat-value">-</strong>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Aktivitas Terakhir</h3>
+          <button class="btn-link" type="button" data-jump="activities">Lihat semua</button>
+        </div>
+        <div id="coach-recent-list" class="activity-list"></div>
+      </article>
+    </section>
+
+    <!-- TAB: ACTIVITIES -->
+    <section id="tab-activities" class="tab-panel">
+      <div class="filter-bar" role="group" aria-label="Filter tipe aktivitas">
+        <button class="filter-chip active" data-type="ALL">Semua</button>
+        <button class="filter-chip" data-type="Run">Run</button>
+        <button class="filter-chip" data-type="TrailRun">Trail</button>
+        <button class="filter-chip" data-type="Swim">Swim</button>
+        <button class="filter-chip" data-type="Workout">Workout</button>
+      </div>
+      <div id="activities-list" class="activity-list card"></div>
+    </section>
+
+    <!-- TAB: PLAN & SETUP -->
+    <section id="tab-plan" class="tab-panel">
+      <div class="grid-two">
+        <article class="card">
+          <h3>Target Latihan Mingguan</h3>
+          <form id="plan-form" class="form-stack">
+            <label>
+              <span>Fokus / Goal</span>
+              <input id="plan-goal" type="text" maxlength="80" required />
+            </label>
+            <div class="form-row">
+              <label>
+                <span>Target Jarak (km/minggu)</span>
+                <input id="plan-km" type="number" min="1" max="300" step="1" required />
+              </label>
+              <label>
+                <span>Target Sesi / minggu</span>
+                <input id="plan-sessions" type="number" min="1" max="14" step="1" required />
+              </label>
+            </div>
+            <label>
+              <span>Hari Long Run Pilihan</span>
+              <select id="plan-day">
+                <option value="Sabtu">Sabtu</option>
+                <option value="Minggu">Minggu</option>
+                <option value="Jumat">Jumat</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan Target</button>
+              <span id="plan-saved-msg" class="saved-msg hidden">Tersimpan!</span>
+            </div>
+          </form>
+        </article>
+
+        <article class="card">
+          <h3>Akses Smartphone &amp; Koneksi Strava</h3>
+          <p class="muted">
+            Buka alamat berikut dari browser HP Anda (pastikan HP dan PC berada di jaringan Wi-Fi yang sama), lalu pilih <strong>Add to Home Screen</strong> untuk menginstal sebagai aplikasi:
+          </p>
+          <ul id="lan-urls-list" class="lan-list"></ul>
+          <hr class="divider" />
+          <div id="connection-box" class="connection-box"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- MOBILE BOTTOM NAV -->
+  <nav class="mobile-nav" aria-label="Navigasi mobile">
+    <button class="mobile-nav-btn active" data-tab="coach">Coach</button>
+    <button class="mobile-nav-btn" data-tab="activities">Aktivitas</button>
+    <button class="mobile-nav-btn" data-tab="plan">Target</button>
+  </nav>
+
+  <!-- ACTIVITY DETAIL MODAL -->
+  <div id="detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" id="modal-close-bg"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <span id="modal-type" class="badge badge-accent">Run</span>
+          <h3 id="modal-title">Detail Aktivitas</h3>
+          <p id="modal-date" class="subtitle"></p>
+        </div>
+        <button id="modal-close-btn" class="btn btn-ghost" type="button">Tutup</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
