@@ -84,6 +84,9 @@ async function run() {
     assert.strictEqual(demoJson.demo, true);
     assert.ok(Array.isArray(demoJson.activities) && demoJson.activities.length > 0);
     assert.ok(demoJson.coaching && demoJson.coaching.nextWorkout);
+    assert.strictEqual(demoJson.coaching.weekly.autoProgress, true);
+    assert.strictEqual(demoJson.coaching.weekly.targetKm, 18);
+    assert.strictEqual(demoJson.coaching.weekly.targetElevM, 200);
     assert.ok(demoJson.coaching.schedule && demoJson.coaching.schedule.weekDays.length === 7);
 
     // Wrong password should fail

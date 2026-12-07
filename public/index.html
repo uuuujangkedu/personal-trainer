@@ -126,7 +126,10 @@
 
         <article class="card">
           <div class="card-head">
-            <h3>Progress Minggu Ini</h3>
+            <div>
+              <h3>Progress Minggu Ini</h3>
+              <p id="week-target-mode" class="subtitle"></p>
+            </div>
             <span id="week-pct" class="stat-pill">0%</span>
           </div>
           <div class="big-metric">
@@ -288,6 +291,11 @@
         <article class="card">
           <h3>Target Latihan Mingguan</h3>
           <form id="plan-form" class="form-stack">
+            <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
+              <input id="plan-auto-progress" type="checkbox" checked style="min-height: auto; width: 18px; height: 18px;" />
+              <span>Ikuti target otomatis fase W1–W26 (Program 26 Minggu)</span>
+            </label>
+            <p id="plan-auto-hint" class="muted small-note"></p>
             <label>
               <span>Fokus / Goal</span>
               <input id="plan-goal" type="text" maxlength="80" required />
@@ -298,19 +306,25 @@
                 <input id="plan-km" type="number" min="1" max="300" step="1" required />
               </label>
               <label>
+                <span>Target Elevasi D+ (m)</span>
+                <input id="plan-elev" type="number" min="0" max="15000" step="50" required />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
                 <span>Target Sesi / minggu</span>
                 <input id="plan-sessions" type="number" min="1" max="14" step="1" required />
               </label>
+              <label>
+                <span>Hari Long Run Pilihan</span>
+                <select id="plan-day">
+                  <option value="Sesuai Shift OFF">Sesuai Shift OFF</option>
+                  <option value="Sabtu">Sabtu</option>
+                  <option value="Minggu">Minggu</option>
+                  <option value="Jumat">Jumat</option>
+                </select>
+              </label>
             </div>
-            <label>
-              <span>Hari Long Run Pilihan</span>
-              <select id="plan-day">
-                <option value="Sesuai Shift OFF">Sesuai Shift OFF</option>
-                <option value="Sabtu">Sabtu</option>
-                <option value="Minggu">Minggu</option>
-                <option value="Jumat">Jumat</option>
-              </select>
-            </label>
             <div class="form-actions">
               <button class="btn btn-primary" type="submit">Simpan Target</button>
               <span id="plan-saved-msg" class="saved-msg hidden">Tersimpan!</span>

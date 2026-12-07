@@ -2369,5 +2369,241 @@
       "strength": "",
       "notes": "Evaluasi hasil & mulai rencana pemulihan"
     }
-  ]
+  ],
+  "weeklyTargets": {
+    "W1": {
+      "week": "W1",
+      "dateRange": "7-13 Des",
+      "phase": "RE-ENTRY",
+      "km": 18,
+      "elevM": 200,
+      "sessions": 4,
+      "notes": "Mulai habit. Selesai = menang. Tidak ada target pace."
+    },
+    "W2": {
+      "week": "W2",
+      "dateRange": "14-20 Des",
+      "phase": "RE-ENTRY",
+      "km": 22,
+      "elevM": 300,
+      "sessions": 6,
+      "notes": "RPE 3-4. Malas? Turunkan durasi, jangan lewati hari."
+    },
+    "W3": {
+      "week": "W3",
+      "dateRange": "21-27 Des",
+      "phase": "BASE",
+      "km": 26,
+      "elevM": 400,
+      "sessions": 6,
+      "notes": "Libur 25-26 Des: sesuaikan, jangan dipaksa."
+    },
+    "W4": {
+      "week": "W4",
+      "dateRange": "28 Des-3 Jan",
+      "phase": "BASE · DELOAD",
+      "km": 20,
+      "elevM": 300,
+      "sessions": 5,
+      "notes": "Kalibrasi zona & pace dari hasil TT."
+    },
+    "W5": {
+      "week": "W5",
+      "dateRange": "4-10 Jan",
+      "phase": "BASE",
+      "km": 30,
+      "elevM": 500,
+      "sessions": 5,
+      "notes": "Sesi terstruktur pertama."
+    },
+    "W6": {
+      "week": "W6",
+      "dateRange": "11-17 Jan",
+      "phase": "BASE",
+      "km": 34,
+      "elevM": 700,
+      "sessions": 5,
+      "notes": "D+ boleh dari tanjakan jalan/tangga."
+    },
+    "W7": {
+      "week": "W7",
+      "dateRange": "18-24 Jan",
+      "phase": "BASE",
+      "km": 38,
+      "elevM": 900,
+      "sessions": 6,
+      "notes": "Cek: kalau HR easy naik >Z3 → kurangi tidur/kalori, bukan tambah lari."
+    },
+    "W8": {
+      "week": "W8",
+      "dateRange": "25-31 Jan",
+      "phase": "BASE · DELOAD",
+      "km": 28,
+      "elevM": 500,
+      "sessions": 6,
+      "notes": "Deload. Evaluasi progres W4-W7."
+    },
+    "W9": {
+      "week": "W9",
+      "dateRange": "1-7 Feb",
+      "phase": "BUILD 1",
+      "km": 42,
+      "elevM": 1100,
+      "sessions": 5,
+      "notes": "Mulai gut training 30-60 g/jam saat long run."
+    },
+    "W10": {
+      "week": "W10",
+      "dateRange": "8-14 Feb",
+      "phase": "BUILD 1",
+      "km": 46,
+      "elevM": 1400,
+      "sessions": 6,
+      "notes": ""
+    },
+    "W11": {
+      "week": "W11",
+      "dateRange": "15-21 Feb",
+      "phase": "BUILD 1",
+      "km": 50,
+      "elevM": 1700,
+      "sessions": 6,
+      "notes": "Vert mingguan pertama >1.500 m."
+    },
+    "W12": {
+      "week": "W12",
+      "dateRange": "22-28 Feb",
+      "phase": "BUILD 1 · DELOAD",
+      "km": 38,
+      "elevM": 1000,
+      "sessions": 6,
+      "notes": "Deload."
+    },
+    "W13": {
+      "week": "W13",
+      "dateRange": "1-7 Mar",
+      "phase": "BUILD 2",
+      "km": 54,
+      "elevM": 2000,
+      "sessions": 5,
+      "notes": "B2B = long run + easy 60' besoknya."
+    },
+    "W14": {
+      "week": "W14",
+      "dateRange": "8-14 Mar",
+      "phase": "BUILD 2",
+      "km": 58,
+      "elevM": 2300,
+      "sessions": 5,
+      "notes": "Fueling penuh 60 g/jam tiap long run."
+    },
+    "W15": {
+      "week": "W15",
+      "dateRange": "15-21 Mar",
+      "phase": "BUILD 2",
+      "km": 62,
+      "elevM": 2600,
+      "sessions": 5,
+      "notes": "Minggu berat terakhir build."
+    },
+    "W16": {
+      "week": "W16",
+      "dateRange": "22-28 Mar",
+      "phase": "BUILD 2 · DELOAD",
+      "km": 48,
+      "elevM": 1500,
+      "sessions": 6,
+      "notes": "Deload seblok PEAK."
+    },
+    "W17": {
+      "week": "W17",
+      "dateRange": "29 Mar-4 Apr",
+      "phase": "PEAK",
+      "km": 64,
+      "elevM": 2700,
+      "sessions": 5,
+      "notes": "Strength turun ke 1×/minggu (volume lari naik)."
+    },
+    "W18": {
+      "week": "W18",
+      "dateRange": "5-11 Apr",
+      "phase": "PEAK",
+      "km": 68,
+      "elevM": 3000,
+      "sessions": 5,
+      "notes": ""
+    },
+    "W19": {
+      "week": "W19",
+      "dateRange": "12-18 Apr",
+      "phase": "PEAK WEEK",
+      "km": 72,
+      "elevM": 3500,
+      "sessions": 5,
+      "notes": "Minggu terberat. Race sim = semua protokol race (pakaian, fueling, start pagi)."
+    },
+    "W20": {
+      "week": "W20",
+      "dateRange": "19-25 Apr",
+      "phase": "PEAK · DELOAD",
+      "km": 54,
+      "elevM": 1800,
+      "sessions": 6,
+      "notes": "Deload setelah peak."
+    },
+    "W21": {
+      "week": "W21",
+      "dateRange": "26 Apr-2 Mei",
+      "phase": "TUNE-UP",
+      "km": 62,
+      "elevM": 2600,
+      "sessions": 5,
+      "notes": "Uji headlamp, ritme malam, fueling malam."
+    },
+    "W22": {
+      "week": "W22",
+      "dateRange": "3-9 Mei",
+      "phase": "TAPER 1",
+      "km": 50,
+      "elevM": 1500,
+      "sessions": 5,
+      "notes": "Volume -20%, intensitas dipertahankan."
+    },
+    "W23": {
+      "week": "W23",
+      "dateRange": "10-16 Mei",
+      "phase": "TAPER 2",
+      "km": 42,
+      "elevM": 1100,
+      "sessions": 5,
+      "notes": ""
+    },
+    "W24": {
+      "week": "W24",
+      "dateRange": "17-23 Mei",
+      "phase": "TAPER 3",
+      "km": 34,
+      "elevM": 800,
+      "sessions": 5,
+      "notes": "Cek checklist race gear."
+    },
+    "W25": {
+      "week": "W25",
+      "dateRange": "24-30 Mei",
+      "phase": "RACE-1",
+      "km": 26,
+      "elevM": 500,
+      "sessions": 5,
+      "notes": "Harus terasa ringan & bertenaga. Jangan tambah jarak."
+    },
+    "W26": {
+      "week": "W26",
+      "dateRange": "31 Mei-6 Jun",
+      "phase": "RACE WEEK",
+      "km": 20,
+      "elevM": 300,
+      "sessions": 4,
+      "notes": "Carb load 3-4 Jun. Tidur. Rencana pace di bawah."
+    }
+  }
 }

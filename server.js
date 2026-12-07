@@ -62,8 +62,10 @@ const MIME_TYPES = {
 };
 
 const DEFAULT_PLAN = {
-  weeklyDistanceKm: 25,
-  weeklySessions: 5,
+  autoProgress: true,
+  weeklyDistanceKm: 18,
+  weeklyElevationM: 200,
+  weeklySessions: 4,
   goalName: "Ultra Trail 57 km D+6.405 (5 Jun 2027)",
   preferredLongRunDay: "Sesuai Shift OFF",
 };
@@ -501,18 +503,23 @@ function getJakartaDateStr(date = new Date()) {
 }
 
 function loadSchedule(useBundledOnly = false) {
-  if (!useBundledOnly) {
-    const custom = readJson(CUSTOM_SCHEDULE_FILE);
-    if (custom && Array.isArray(custom.days) && custom.days.length > 0) {
-      return { ...custom, isCustom: true };
-    }
-  }
   const bundled = readJson(SCHEDULE_FILE, {
     raceName: "Ultra Trail 57 km D+6.405",
     raceDate: "2027-06-05",
     totalWeeks: 26,
+    weeklyTargets: {},
     days: [],
   });
+  if (!useBundledOnly) {
+    const custom = readJson(CUSTOM_SCHEDULE_FILE);
+    if (custom && Array.isArray(custom.days) && custom.days.length > 0) {
+      return {
+        ...custom,
+        weeklyTargets: custom.weeklyTargets || bundled.weeklyTargets || {},
+        isCustom: true,
+      };
+    }
+  }
   return { ...bundled, isCustom: false };
 }
 
@@ -799,13 +806,21 @@ function buildCoachingInsights(activities, plan, options = {}) {
 
   const thisWeekKm = Number((thisWeekDistM / 1000).toFixed(2));
   const prevWeekKm = Number((prevWeekDistM / 1000).toFixed(2));
-  const targetKm = Number(plan.weeklyDistanceKm) || 25;
+  const todayStr = getJakartaDateStr(now);
+  const schedule = loadSchedule(Boolean(options.useBundledSchedule));
+  const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
+  const currentWeek = todayEntry ? todayEntry.week : "W1";
+  const weekTarget = schedule.weeklyTargets?.[currentWeek] || null;
+  const useAutoTarget = plan.autoProgress !== false && Boolean(weekTarget);
+  const targetKm = useAutoTarget ? Number(weekTarget.km) : Number(plan.weeklyDistanceKm) || 18;
+  const targetElevM = useAutoTarget ? Number(weekTarget.elevM) : Number(plan.weeklyElevationM) || 200;
+  const targetSessions = useAutoTarget ? Number(weekTarget.sessions) : Number(plan.weeklySessions) || 4;
   const remainingKm = Math.max(0, Number((targetKm - thisWeekKm).toFixed(1)));
-  const progressPct = Math.min(100, Math.round((thisWeekKm / targetKm) * 100));
+  const progressPct = Math.min(100, Math.round((thisWeekKm / Math.max(1, targetKm)) * 100));
+  const elevProgressPct = Math.min(100, Math.round((thisWeekElevM / Math.max(1, targetElevM)) * 100));
 
   const lastActivity = activities[0] || null;
   const lastRun = runs[0] || null;
-  const todayStr = getJakartaDateStr(now);
   const lastActivityDateStr = lastActivity
     ? String(lastActivity.start_date_local || lastActivity.start_date || "").slice(0, 10)
     : null;
@@ -845,9 +860,6 @@ function buildCoachingInsights(activities, plan, options = {}) {
     activityByDate.get(dateKey).push(act);
   }
 
-  const schedule = loadSchedule(Boolean(options.useBundledSchedule));
-  const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
-  const currentWeek = todayEntry ? todayEntry.week : "W1";
   const weekDays = schedule.days
     .filter((d) => d.week === currentWeek)
     .map((d) => {
@@ -954,10 +966,15 @@ function buildCoachingInsights(activities, plan, options = {}) {
       distanceKm: thisWeekKm,
       prevWeekDistanceKm: prevWeekKm,
       targetKm,
+      targetElevM,
+      elevProgressPct,
       remainingKm,
       progressPct,
       sessions: thisWeekSessions,
-      targetSessions: Number(plan.weeklySessions) || 4,
+      targetSessions,
+      autoProgress: useAutoTarget,
+      targetWeek: currentWeek,
+      targetPhase: weekTarget?.phase || todayEntry?.phase || "",
       movingTimeSec: thisWeekTimeS,
       elevationM: Math.round(thisWeekElevM),
       dailyRunKm: dailyBuckets.map((v) => Number(v.toFixed(2))),
@@ -1554,7 +1571,9 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const current = readJson(PLAN_FILE, DEFAULT_PLAN);
       const updated = {
+        autoProgress: typeof body.autoProgress === "boolean" ? body.autoProgress : current.autoProgress !== false,
         weeklyDistanceKm: Math.max(1, Number(body.weeklyDistanceKm) || current.weeklyDistanceKm),
+        weeklyElevationM: Math.max(0, Number(body.weeklyElevationM ?? current.weeklyElevationM) || 0),
         weeklySessions: Math.max(1, Number(body.weeklySessions) || current.weeklySessions),
         goalName: String(body.goalName || current.goalName).slice(0, 80),
         preferredLongRunDay: String(body.preferredLongRunDay || current.preferredLongRunDay).slice(0, 20),

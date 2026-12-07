@@ -134,13 +134,19 @@ function renderDashboard(data) {
   document.getElementById("week-km").textContent = coaching.weekly.distanceKm.toFixed(1);
   document.getElementById("week-target-km").textContent = coaching.weekly.targetKm;
   document.getElementById("week-pct").textContent = `${coaching.weekly.progressPct}%`;
+  const modeEl = document.getElementById("week-target-mode");
+  if (modeEl) {
+    modeEl.textContent = coaching.weekly.autoProgress
+      ? `Target otomatis ${coaching.weekly.targetWeek} · ${coaching.weekly.targetPhase}`
+      : "Target manual (override)";
+  }
   document.getElementById("week-progress-fill").style.width = `${coaching.weekly.progressPct}%`;
   document.getElementById("load-note").textContent = coaching.loadNote;
   renderDailyBars(coaching.weekly.dailyRunKm);
 
   // Summary stat cards
   document.getElementById("stat-sessions").textContent = `${coaching.weekly.sessions} / ${coaching.weekly.targetSessions}`;
-  document.getElementById("stat-elev").textContent = `${coaching.weekly.elevationM || 0} m`;
+  document.getElementById("stat-elev").textContent = `${coaching.weekly.elevationM || 0} / ${coaching.weekly.targetElevM || 200} m`;
   document.getElementById("stat-pace").textContent = formatPaceFromSec(coaching.metrics.avgPaceSec);
   document.getElementById("stat-hr").textContent = coaching.metrics.avgHr ? `Avg HR ${coaching.metrics.avgHr} bpm` : "Belum ada data HR";
   const ytdKm = stats?.ytd_run_totals?.distance ? `${(stats.ytd_run_totals.distance / 1000).toFixed(0)} km` : "-";
@@ -164,10 +170,27 @@ function renderDashboard(data) {
   renderActivitiesList();
 
   // Plan form
+  const autoChecked = plan.autoProgress !== false;
+  document.getElementById("plan-auto-progress").checked = autoChecked;
   document.getElementById("plan-goal").value = plan.goalName || "";
-  document.getElementById("plan-km").value = plan.weeklyDistanceKm || 25;
-  document.getElementById("plan-sessions").value = plan.weeklySessions || 5;
+  document.getElementById("plan-km").value = autoChecked ? coaching.weekly.targetKm : plan.weeklyDistanceKm || 18;
+  document.getElementById("plan-elev").value = autoChecked ? coaching.weekly.targetElevM || 200 : plan.weeklyElevationM || 200;
+  document.getElementById("plan-sessions").value = autoChecked ? coaching.weekly.targetSessions : plan.weeklySessions || 4;
   document.getElementById("plan-day").value = plan.preferredLongRunDay || "Sesuai Shift OFF";
+  syncPlanAutoInputs(autoChecked, coaching.weekly);
+}
+
+function syncPlanAutoInputs(autoChecked, weekly) {
+  ["plan-km", "plan-elev", "plan-sessions"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = autoChecked;
+  });
+  const hintEl = document.getElementById("plan-auto-hint");
+  if (hintEl) {
+    hintEl.textContent = autoChecked && weekly
+      ? `Aktif otomatis mengikuti ${weekly.targetWeek} (${weekly.targetPhase}): ${weekly.targetKm} km · D+ ${weekly.targetElevM} m · ${weekly.targetSessions} sesi. Hilangkan centang untuk override manual.`
+      : "Mode manual aktif: angka di bawah akan dipakai menggantikan target otomatis W1–W26.";
+  }
 }
 
 function populateWeekSelector(currentWeek, totalWeeks) {
@@ -851,11 +874,17 @@ document.getElementById("week-selector").addEventListener("change", async (e) =>
   }
 });
 
+document.getElementById("plan-auto-progress").addEventListener("change", (e) => {
+  syncPlanAutoInputs(e.target.checked, state.dashboard?.coaching?.weekly);
+});
+
 document.getElementById("plan-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = {
+    autoProgress: document.getElementById("plan-auto-progress").checked,
     goalName: document.getElementById("plan-goal").value.trim(),
     weeklyDistanceKm: Number(document.getElementById("plan-km").value),
+    weeklyElevationM: Number(document.getElementById("plan-elev").value),
     weeklySessions: Number(document.getElementById("plan-sessions").value),
     preferredLongRunDay: document.getElementById("plan-day").value,
   };
