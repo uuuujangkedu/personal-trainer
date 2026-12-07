@@ -163,14 +163,26 @@
       </div>
 
       <article class="card">
-        <div class="card-head">
+        <div class="card-head schedule-card-head">
           <div>
-            <h3 id="schedule-week-title">Jadwal Minggu Ini</h3>
+            <h3 id="schedule-week-title">Jadwal Latihan</h3>
             <p id="schedule-week-sub" class="subtitle"></p>
           </div>
-          <select id="week-selector" aria-label="Pilih minggu program"></select>
+          <div class="schedule-toolbar">
+            <div class="view-toggle" role="group" aria-label="Pilih tampilan jadwal">
+              <button class="view-toggle-btn active" type="button" data-schedule-view="table">Tabel</button>
+              <button class="view-toggle-btn" type="button" data-schedule-view="calendar">Kalender</button>
+            </div>
+            <select id="week-selector" aria-label="Pilih minggu program"></select>
+            <div id="cal-controls" class="cal-controls hidden">
+              <button id="cal-prev-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Bulan sebelumnya">&lsaquo;</button>
+              <span id="cal-month-label" class="cal-month-label">-</span>
+              <button id="cal-next-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Bulan berikutnya">&rsaquo;</button>
+            </div>
+          </div>
         </div>
-        <div id="week-schedule-list" class="schedule-list"></div>
+        <div id="week-schedule-list" class="schedule-view-box"></div>
+        <div id="schedule-calendar" class="schedule-calendar hidden"></div>
       </article>
 
       <article class="card">

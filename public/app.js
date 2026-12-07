@@ -5,9 +5,17 @@ const state = {
   activeTab: "coach",
   filterType: "ALL",
   notifBrowserEnabled: false,
+  scheduleView: "table",
+  allScheduleDays: [],
+  calYear: 2026,
+  calMonth: 11,
 };
 
 const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+const MONTH_NAMES_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
 
 function formatDuration(sec) {
   if (!sec || sec <= 0) return "-";
@@ -176,22 +184,62 @@ function populateWeekSelector(currentWeek, totalWeeks) {
   select.value = currentWeek;
 }
 
+function getActivityMapByDate() {
+  const map = new Map();
+  for (const act of state.dashboard?.activities || []) {
+    const k = String(act.start_date_local || act.start_date || "").slice(0, 10);
+    if (!k) continue;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(act);
+  }
+  return map;
+}
+
+function getTodayDateKey() {
+  return (
+    state.dashboard?.coaching?.schedule?.today?.date ||
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date())
+  );
+}
+
+function enrichScheduleDay(d, actMap, todayKey) {
+  const dayActs = actMap.get(d.date) || [];
+  const totalKm = dayActs.reduce((sum, a) => sum + (a.distance || 0) / 1000, 0);
+  const workoutSummary =
+    d.workoutSummary || [d.longRun, d.quality, d.easy].filter(Boolean).join(" • ") || "Rest / Recovery";
+  return {
+    ...d,
+    workoutSummary,
+    completed: typeof d.completed === "boolean" ? d.completed : dayActs.length > 0,
+    loggedKm: typeof d.loggedKm === "number" ? d.loggedKm : Number(totalKm.toFixed(2)),
+    isToday: typeof d.isToday === "boolean" ? d.isToday : d.date === todayKey,
+  };
+}
+
 function renderWeekSchedule(days, weekCode) {
   const listEl = document.getElementById("week-schedule-list");
   const titleEl = document.getElementById("schedule-week-title");
   const subEl = document.getElementById("schedule-week-sub");
   if (!listEl) return;
 
-  const phase = days[0]?.phase || "";
-  titleEl.textContent = `Jadwal ${weekCode}${phase ? ` · ${phase}` : ""}`;
-  subEl.textContent = days.length ? `${days[0].dateLabel} – ${days[days.length - 1].dateLabel}` : "";
+  const actMap = getActivityMapByDate();
+  const todayKey = getTodayDateKey();
+  const enriched = days.map((d) => enrichScheduleDay(d, actMap, todayKey));
 
-  if (!days.length) {
+  const phase = enriched[0]?.phase || "";
+  if (state.scheduleView === "table") {
+    titleEl.textContent = `Jadwal ${weekCode}${phase ? ` · ${phase}` : ""}`;
+    subEl.textContent = enriched.length
+      ? `${enriched[0].dateLabel} – ${enriched[enriched.length - 1].dateLabel} (klik baris untuk detail)`
+      : "";
+  }
+
+  if (!enriched.length) {
     listEl.innerHTML = `<p class="muted">Jadwal untuk ${escapeHtml(weekCode)} tidak ditemukan.</p>`;
     return;
   }
 
-  listEl.innerHTML = days
+  const rowsHtml = enriched
     .map((d) => {
       const shiftClass = /OFF/i.test(d.shift) ? "shift-off" : /MALAM/i.test(d.shift) ? "shift-malam" : "";
       const rowClass = d.completed ? "is-done" : d.isToday ? "is-today" : "";
@@ -199,25 +247,189 @@ function renderWeekSchedule(days, weekCode) {
         ? `<span class="badge badge-ok">✓ ${d.loggedKm > 0 ? `${d.loggedKm} km` : "Selesai"}</span>`
         : d.isToday
         ? `<span class="badge badge-accent">Hari Ini</span>`
-        : "";
-      const workout = d.workoutSummary || [d.longRun, d.quality, d.easy].filter(Boolean).join(" • ") || "Rest / Recovery";
-      const strength = d.strength ? ` • ${d.strength}` : "";
+        : `<span class="muted">-</span>`;
       return `
-        <div class="schedule-row ${rowClass}">
-          <div>
-            <div class="schedule-day">${escapeHtml(d.day)}, ${escapeHtml(d.dateLabel)}</div>
-            <div class="schedule-tags">
-              <span class="shift-tag ${shiftClass}">${escapeHtml(d.shift)}</span>
-              ${d.longRun ? `<span class="shift-tag">KEY / LONG</span>` : ""}
-            </div>
-            <div class="schedule-workout">${escapeHtml(workout)}${escapeHtml(strength)}</div>
-            ${d.notes ? `<div class="schedule-note">${escapeHtml(d.notes)}</div>` : ""}
-          </div>
-          <div>${statusBadge}</div>
-        </div>
+        <tr class="${rowClass}" data-schedule-date="${escapeHtml(d.date)}">
+          <td>
+            <strong>${escapeHtml(d.day)}</strong><br/>
+            <span class="subtitle">${escapeHtml(d.dateLabel)}</span>
+          </td>
+          <td>
+            <span class="shift-tag ${shiftClass}">${escapeHtml(d.shift)}</span>
+            ${d.longRun ? `<br/><span class="shift-tag" style="margin-top:4px;display:inline-block;">KEY</span>` : ""}
+          </td>
+          <td>${escapeHtml(d.workoutSummary)}</td>
+          <td>${escapeHtml(d.strength || "-")}</td>
+          <td class="muted">${escapeHtml(d.notes || "-")}</td>
+          <td>${statusBadge}</td>
+        </tr>
       `;
     })
     .join("");
+
+  listEl.innerHTML = `
+    <div class="table-wrap">
+      <table class="schedule-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Shift</th>
+            <th>Menu Latihan</th>
+            <th>Strength</th>
+            <th>Catatan</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function ensureAllScheduleDays(force = false) {
+  if (!force && state.allScheduleDays.length > 0) return state.allScheduleDays;
+  const res = await fetch("/api/schedule");
+  if (res.ok) {
+    const data = await res.json();
+    state.allScheduleDays = data.days || [];
+  }
+  return state.allScheduleDays;
+}
+
+async function renderCalendarMonth() {
+  const calEl = document.getElementById("schedule-calendar");
+  const labelEl = document.getElementById("cal-month-label");
+  const titleEl = document.getElementById("schedule-week-title");
+  const subEl = document.getElementById("schedule-week-sub");
+  if (!calEl) return;
+
+  const allDays = await ensureAllScheduleDays();
+  const actMap = getActivityMapByDate();
+  const todayKey = getTodayDateKey();
+  const dayMap = new Map(allDays.map((d) => [d.date, enrichScheduleDay(d, actMap, todayKey)]));
+
+  const year = state.calYear;
+  const month = state.calMonth;
+  labelEl.textContent = `${MONTH_NAMES_ID[month]} ${year}`;
+  titleEl.textContent = `Kalender Latihan · ${MONTH_NAMES_ID[month]} ${year}`;
+  subEl.textContent = "Klik tanggal untuk melihat detail menu & aturan shift";
+
+  const firstDay = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+
+  const cells = [];
+  for (const wd of DAY_LABELS) {
+    cells.push(`<div class="cal-weekday">${wd}</div>`);
+  }
+  for (let i = 0; i < startOffset; i++) {
+    cells.push(`<div class="cal-cell is-empty"></div>`);
+  }
+
+  for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+    const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+    const entry = dayMap.get(dateKey);
+    if (!entry) {
+      cells.push(`
+        <div class="cal-cell">
+          <div class="cal-cell-top"><span class="cal-day-num">${dayNum}</span></div>
+        </div>
+      `);
+      continue;
+    }
+
+    const shiftClass = /OFF/i.test(entry.shift) ? "shift-off" : /MALAM/i.test(entry.shift) ? "shift-malam" : "";
+    const shortShift = /OFF/i.test(entry.shift) ? "OFF" : /MALAM/i.test(entry.shift) ? "MALAM" : "PAGI";
+    const cellClass = entry.completed ? "is-done" : entry.isToday ? "is-today" : "";
+    const shortWorkout = entry.longRun || entry.quality || entry.easy || "Rest";
+
+    cells.push(`
+      <button class="cal-cell ${cellClass}" type="button" data-schedule-date="${escapeHtml(entry.date)}">
+        <div class="cal-cell-top">
+          <span class="cal-day-num">${dayNum}${entry.completed ? " ✓" : ""}</span>
+          <span class="cal-week-tag">${escapeHtml(entry.week)}</span>
+        </div>
+        <div class="cal-shift ${shiftClass}">${shortShift}</div>
+        <div class="cal-workout">${escapeHtml(shortWorkout)}</div>
+      </button>
+    `);
+  }
+
+  calEl.innerHTML = `<div class="cal-grid">${cells.join("")}</div>`;
+}
+
+async function openScheduleDayModal(dateStr) {
+  let entry = (state.dashboard?.coaching?.schedule?.weekDays || []).find((d) => d.date === dateStr);
+  if (!entry) {
+    const allDays = await ensureAllScheduleDays();
+    entry = allDays.find((d) => d.date === dateStr);
+  }
+  if (!entry) return;
+  const enriched = enrichScheduleDay(entry, getActivityMapByDate(), getTodayDateKey());
+
+  document.getElementById("modal-type").textContent = `${enriched.week} • ${enriched.phase}`;
+  document.getElementById("modal-title").textContent = enriched.workoutSummary;
+  document.getElementById("modal-date").textContent = `${enriched.day}, ${enriched.dateLabel}`;
+
+  const items = [
+    ["Shift Kerja", enriched.shift || "-"],
+    ["Status", enriched.completed ? `✓ Tercatat (${enriched.loggedKm} km)` : enriched.isToday ? "Jadwal Hari Ini" : "Belum tercatat"],
+    ["Long Run / Key", enriched.longRun || "-"],
+    ["Sesi Kualitas", enriched.quality || "-"],
+    ["Easy / Lainnya", enriched.easy || "-"],
+    ["Strength", enriched.strength || "-"],
+  ];
+
+  const notesHtml = enriched.notes
+    ? `<div class="detail-box" style="grid-column: 1 / -1;"><span>Catatan &amp; Aturan Shift</span><strong>${escapeHtml(enriched.notes)}</strong></div>`
+    : "";
+
+  document.getElementById("modal-body").innerHTML =
+    items
+      .map(
+        ([label, value]) => `
+        <div class="detail-box">
+          <span>${escapeHtml(label)}</span>
+          <strong>${escapeHtml(value)}</strong>
+        </div>
+      `
+      )
+      .join("") + notesHtml;
+
+  document.getElementById("detail-modal").classList.remove("hidden");
+}
+
+async function setScheduleView(view) {
+  state.scheduleView = view;
+  document.querySelectorAll("[data-schedule-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.scheduleView === view);
+  });
+  const isCal = view === "calendar";
+  document.getElementById("week-schedule-list").classList.toggle("hidden", isCal);
+  document.getElementById("schedule-calendar").classList.toggle("hidden", !isCal);
+  document.getElementById("week-selector").classList.toggle("hidden", isCal);
+  document.getElementById("cal-controls").classList.toggle("hidden", !isCal);
+
+  if (isCal) {
+    const todayKey = getTodayDateKey();
+    if (!state._calInitialized && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
+      state.calYear = Number(todayKey.slice(0, 4));
+      state.calMonth = Number(todayKey.slice(5, 7)) - 1;
+      state._calInitialized = true;
+    }
+    await renderCalendarMonth();
+  } else {
+    const weekCode = document.getElementById("week-selector").value || state.dashboard?.coaching?.schedule?.currentWeek || "W1";
+    if (state.dashboard?.coaching?.schedule?.currentWeek === weekCode) {
+      renderWeekSchedule(state.dashboard.coaching.schedule.weekDays, weekCode);
+    } else {
+      const res = await fetch(`/api/schedule?week=${encodeURIComponent(weekCode)}`);
+      if (res.ok) {
+        const data = await res.json();
+        renderWeekSchedule(data.days || [], weekCode);
+      }
+    }
+  }
 }
 
 function renderActivitiesList() {
@@ -322,7 +534,11 @@ async function loadDashboard(forceRefresh = false) {
   }
   document.getElementById("setup-banner").classList.add("hidden");
   const data = await res.json();
+  if (forceRefresh) state.allScheduleDays = [];
   renderDashboard(data);
+  if (state.scheduleView === "calendar") {
+    await renderCalendarMonth();
+  }
 }
 
 function showAuthGate(show) {
@@ -467,7 +683,34 @@ document.addEventListener("click", (e) => {
   const item = e.target.closest("[data-activity-id]");
   if (item) {
     openActivityModal(item.dataset.activityId);
+    return;
   }
+  const schedRow = e.target.closest("[data-schedule-date]");
+  if (schedRow) {
+    openScheduleDayModal(schedRow.dataset.scheduleDate);
+  }
+});
+
+document.querySelectorAll("[data-schedule-view]").forEach((btn) => {
+  btn.addEventListener("click", () => setScheduleView(btn.dataset.scheduleView));
+});
+
+document.getElementById("cal-prev-btn").addEventListener("click", () => {
+  state.calMonth -= 1;
+  if (state.calMonth < 0) {
+    state.calMonth = 11;
+    state.calYear -= 1;
+  }
+  renderCalendarMonth();
+});
+
+document.getElementById("cal-next-btn").addEventListener("click", () => {
+  state.calMonth += 1;
+  if (state.calMonth > 11) {
+    state.calMonth = 0;
+    state.calYear += 1;
+  }
+  renderCalendarMonth();
 });
 
 document.getElementById("modal-close-btn").addEventListener("click", closeActivityModal);

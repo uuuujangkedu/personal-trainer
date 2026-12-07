@@ -30,6 +30,30 @@ async function run() {
 
     const homeRes = await fetch(`${BASE_URL}/`);
     assert.strictEqual(homeRes.status, 200, "GET / should return 200");
+    assert.strictEqual(homeRes.headers.get("x-content-type-options"), "nosniff");
+    assert.strictEqual(homeRes.headers.get("x-frame-options"), "DENY");
+
+    // Malformed cookie must not crash server
+    const malformedCookieRes = await fetch(`${BASE_URL}/api/status`, {
+      headers: { Cookie: "broken=%E0%A4%A" },
+    });
+    assert.strictEqual(malformedCookieRes.status, 200);
+
+    // Cross-origin POST must be blocked (403)
+    const crossOriginPost = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+      body: JSON.stringify({ username: "riszki", password: "smoke-secret-password" }),
+    });
+    assert.strictEqual(crossOriginPost.status, 403);
+
+    // Empty username must be rejected (401)
+    const emptyUserLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "", password: "smoke-secret-password" }),
+    });
+    assert.strictEqual(emptyUserLogin.status, 401);
 
     const statusRes = await fetch(`${BASE_URL}/api/status`);
     assert.strictEqual(statusRes.status, 200, "GET /api/status should return 200");

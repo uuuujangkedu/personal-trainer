@@ -34,7 +34,11 @@ const CONTACT_URL =
   "mailto:riszkifadhillah22@gmail.com?subject=Tertarik%20Personal%20Trainer%20AI";
 const CONTACT_LABEL = process.env.CONTACT_LABEL || "Hubungi Saya";
 const SESSION_COOKIE_NAME = "pt_session";
+const OAUTH_STATE_COOKIE = "pt_oauth_state";
 const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
+const loginAttempts = new Map();
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -102,9 +106,64 @@ function readJson(filePath, fallback = null) {
   }
 }
 
-function writeJson(filePath, data) {
+function writeJson(filePath, data, sensitive = false) {
   ensureDataDir();
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), {
+    encoding: "utf8",
+    ...(sensitive ? { mode: 0o600 } : {}),
+  });
+}
+
+function getClientIp(req) {
+  const xff = req.headers["x-forwarded-for"];
+  if (xff) return String(xff).split(",")[0].trim();
+  return req.socket?.remoteAddress || "unknown";
+}
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now > entry.resetAt) return { allowed: true, retryAfterSec: 0 };
+  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearFailedLogin(ip) {
+  loginAttempts.delete(ip);
+}
+
+function getSecurityHeaders() {
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+  };
+}
+
+function isSameOriginPost(req) {
+  if (req.method !== "POST") return true;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host;
+    const reqHost = req.headers.host;
+    const baseHost = BASE_URL ? new URL(BASE_URL).host : null;
+    return originHost === reqHost || (baseHost && originHost === baseHost);
+  } catch {
+    return false;
+  }
 }
 
 function isAuthEnabled() {
@@ -126,7 +185,11 @@ function parseCookies(req) {
     if (idx === -1) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    out[k] = decodeURIComponent(v);
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
   }
   return out;
 }
@@ -200,6 +263,7 @@ function getRequestBaseUrl(req) {
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
+    ...getSecurityHeaders(),
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
   });
@@ -265,7 +329,7 @@ async function getValidAccessToken() {
     refresh_token: refreshed.refresh_token || tokens.refresh_token,
     expires_at: refreshed.expires_at,
   };
-  writeJson(TOKENS_FILE, updated);
+  writeJson(TOKENS_FILE, updated, true);
   return updated.access_token;
 }
 
@@ -303,10 +367,12 @@ function getJakartaDateStr(date = new Date()) {
   return getJakartaTimeParts(date).dateStr;
 }
 
-function loadSchedule() {
-  const custom = readJson(CUSTOM_SCHEDULE_FILE);
-  if (custom && Array.isArray(custom.days) && custom.days.length > 0) {
-    return { ...custom, isCustom: true };
+function loadSchedule(useBundledOnly = false) {
+  if (!useBundledOnly) {
+    const custom = readJson(CUSTOM_SCHEDULE_FILE);
+    if (custom && Array.isArray(custom.days) && custom.days.length > 0) {
+      return { ...custom, isCustom: true };
+    }
   }
   const bundled = readJson(SCHEDULE_FILE, {
     raceName: "Ultra Trail 57 km D+6.405",
@@ -506,7 +572,7 @@ async function callGemini({ systemInstruction, contents, jsonMode = false }) {
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     GEMINI_MODEL
-  )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  )}:generateContent`;
 
   const payload = {
     system_instruction: { parts: [{ text: systemInstruction }] },
@@ -519,7 +585,10 @@ async function callGemini({ systemInstruction, contents, jsonMode = false }) {
 
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": GEMINI_API_KEY,
+    },
     body: JSON.stringify(payload),
   });
 
@@ -556,7 +625,7 @@ function getMondayStart(date) {
   return d;
 }
 
-function buildCoachingInsights(activities, plan) {
+function buildCoachingInsights(activities, plan, options = {}) {
   const now = new Date();
   const weekStart = getMondayStart(now);
   const prevWeekStart = new Date(weekStart);
@@ -639,7 +708,7 @@ function buildCoachingInsights(activities, plan) {
     activityByDate.get(dateKey).push(act);
   }
 
-  const schedule = loadSchedule();
+  const schedule = loadSchedule(Boolean(options.useBundledSchedule));
   const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
   const currentWeek = todayEntry ? todayEntry.week : "W1";
   const weekDays = schedule.days
@@ -860,28 +929,44 @@ function getDemoDashboard(plan) {
     },
     activities,
     plan,
-    coaching: buildCoachingInsights(activities, plan),
+    coaching: buildCoachingInsights(activities, plan, { useBundledSchedule: true }),
     fetchedAt: new Date().toISOString(),
   };
 }
 
 function serveStatic(req, res, pathname) {
-  const safePath = pathname === "/" ? "/index.html" : pathname;
-  const fullPath = path.normalize(path.join(PUBLIC_DIR, safePath));
-  if (!fullPath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname === "/" ? "/index.html" : pathname);
+  } catch {
+    res.writeHead(400, getSecurityHeaders());
+    res.end("Bad Request");
+    return;
+  }
+  if (decodedPath.includes("\0")) {
+    res.writeHead(400, getSecurityHeaders());
+    res.end("Bad Request");
+    return;
+  }
+  const fullPath = path.resolve(PUBLIC_DIR, `.${decodedPath}`);
+  const publicPrefix = PUBLIC_DIR.endsWith(path.sep) ? PUBLIC_DIR : PUBLIC_DIR + path.sep;
+  if (!fullPath.startsWith(publicPrefix)) {
+    res.writeHead(403, getSecurityHeaders());
     res.end("Forbidden");
     return;
   }
 
   fs.readFile(fullPath, (err, content) => {
     if (err) {
-      res.writeHead(err.code === "ENOENT" ? 404 : 500);
+      res.writeHead(err.code === "ENOENT" ? 404 : 500, getSecurityHeaders());
       res.end(err.code === "ENOENT" ? "Not found" : "Server error");
       return;
     }
     const ext = path.extname(fullPath);
-    res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+    res.writeHead(200, {
+      ...getSecurityHeaders(),
+      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+    });
     res.end(content);
   });
 }
@@ -891,6 +976,9 @@ const server = http.createServer(async (req, res) => {
   const pathname = reqUrl.pathname;
 
   try {
+    if (!isSameOriginPost(req)) {
+      return sendJson(res, 403, { error: "Cross-origin POST tidak diizinkan." });
+    }
     if (pathname === "/api/status" && req.method === "GET") {
       const authenticated = isOwnerAuthenticated(req);
       const tokens = authenticated ? readJson(TOKENS_FILE) : null;
@@ -916,14 +1004,23 @@ const server = http.createServer(async (req, res) => {
       if (!isAuthEnabled()) {
         return sendJson(res, 200, { ok: true, authenticated: true });
       }
+      const ip = getClientIp(req);
+      const limit = checkLoginRateLimit(ip);
+      if (!limit.allowed) {
+        return sendJson(res, 429, {
+          error: `Terlalu banyak percobaan login. Coba lagi dalam ${Math.ceil(limit.retryAfterSec / 60)} menit.`,
+        });
+      }
       const body = await readBody(req);
       const inputUser = String(body.username || "").trim();
       const inputPass = String(body.password || "");
-      const userOk = !inputUser || safeEqual(inputUser.toLowerCase(), APP_USERNAME.toLowerCase());
+      const userOk = Boolean(inputUser) && safeEqual(inputUser.toLowerCase(), APP_USERNAME.toLowerCase());
       const passOk = safeEqual(inputPass, APP_PASSWORD);
       if (!userOk || !passOk) {
+        recordFailedLogin(ip);
         return sendJson(res, 401, { error: "Username atau password salah." });
       }
+      clearFailedLogin(ip);
       const token = createSessionToken(APP_USERNAME);
       const isHttps =
         req.headers["x-forwarded-proto"] === "https" || BASE_URL.startsWith("https://");
@@ -933,6 +1030,7 @@ const server = http.createServer(async (req, res) => {
         isHttps ? "; Secure" : ""
       }`;
       res.writeHead(200, {
+        ...getSecurityHeaders(),
         "Content-Type": "application/json; charset=utf-8",
         "Set-Cookie": cookie,
         "Cache-Control": "no-store",
@@ -942,6 +1040,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/api/auth/logout" && req.method === "POST") {
       res.writeHead(200, {
+        ...getSecurityHeaders(),
         "Content-Type": "application/json; charset=utf-8",
         "Set-Cookie": `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
         "Cache-Control": "no-store",
@@ -952,9 +1051,15 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/auth/strava" && req.method === "GET") {
       if (!requireOwner(req, res)) return;
       if (!isConfigured()) {
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+        res.writeHead(400, { ...getSecurityHeaders(), "Content-Type": "text/plain; charset=utf-8" });
         return res.end("STRAVA_CLIENT_ID dan STRAVA_CLIENT_SECRET belum diisi di file .env");
       }
+      const oauthState = crypto.randomBytes(24).toString("hex");
+      const isHttps =
+        req.headers["x-forwarded-proto"] === "https" || BASE_URL.startsWith("https://");
+      const stateCookie = `${OAUTH_STATE_COOKIE}=${oauthState}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${
+        isHttps ? "; Secure" : ""
+      }`;
       const redirectUri = `${getRequestBaseUrl(req)}/auth/callback`;
       const authUrl = new URL("https://www.strava.com/oauth/authorize");
       authUrl.searchParams.set("client_id", CLIENT_ID);
@@ -962,7 +1067,12 @@ const server = http.createServer(async (req, res) => {
       authUrl.searchParams.set("redirect_uri", redirectUri);
       authUrl.searchParams.set("approval_prompt", "force");
       authUrl.searchParams.set("scope", "read,activity:read_all");
-      res.writeHead(302, { Location: authUrl.toString() });
+      authUrl.searchParams.set("state", oauthState);
+      res.writeHead(302, {
+        ...getSecurityHeaders(),
+        "Set-Cookie": stateCookie,
+        Location: authUrl.toString(),
+      });
       return res.end();
     }
 
@@ -970,8 +1080,23 @@ const server = http.createServer(async (req, res) => {
       if (!requireOwner(req, res)) return;
       const code = reqUrl.searchParams.get("code");
       const error = reqUrl.searchParams.get("error");
+      const queryState = reqUrl.searchParams.get("state") || "";
+      const cookieState = parseCookies(req)[OAUTH_STATE_COOKIE] || "";
+      const clearStateCookie = `${OAUTH_STATE_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+      if (!cookieState || !safeEqual(cookieState, queryState)) {
+        res.writeHead(302, {
+          ...getSecurityHeaders(),
+          "Set-Cookie": clearStateCookie,
+          Location: "/?auth_error=invalid_oauth_state",
+        });
+        return res.end();
+      }
       if (error || !code) {
-        res.writeHead(302, { Location: `/?auth_error=${encodeURIComponent(error || "missing_code")}` });
+        res.writeHead(302, {
+          ...getSecurityHeaders(),
+          "Set-Cookie": clearStateCookie,
+          Location: `/?auth_error=${encodeURIComponent(error || "missing_code")}`,
+        });
         return res.end();
       }
       const tokenRes = await fetch("https://www.strava.com/oauth/token", {
@@ -985,19 +1110,30 @@ const server = http.createServer(async (req, res) => {
         }),
       });
       if (!tokenRes.ok) {
-        const msg = await tokenRes.text();
-        res.writeHead(302, { Location: `/?auth_error=${encodeURIComponent(msg)}` });
+        res.writeHead(302, {
+          ...getSecurityHeaders(),
+          "Set-Cookie": clearStateCookie,
+          Location: "/?auth_error=strava_token_exchange_failed",
+        });
         return res.end();
       }
       const tokenData = await tokenRes.json();
-      writeJson(TOKENS_FILE, {
-        access_token: tokenData.access_token,
-        refresh_token: tokenData.refresh_token,
-        expires_at: tokenData.expires_at,
-        athlete: tokenData.athlete,
-      });
+      writeJson(
+        TOKENS_FILE,
+        {
+          access_token: tokenData.access_token,
+          refresh_token: tokenData.refresh_token,
+          expires_at: tokenData.expires_at,
+          athlete: tokenData.athlete,
+        },
+        true
+      );
       dashboardCache = { timestamp: 0, data: null };
-      res.writeHead(302, { Location: "/?connected=1" });
+      res.writeHead(302, {
+        ...getSecurityHeaders(),
+        "Set-Cookie": clearStateCookie,
+        Location: "/?connected=1",
+      });
       return res.end();
     }
 
@@ -1094,7 +1230,7 @@ const server = http.createServer(async (req, res) => {
         telegramChatId: String(body.telegramChatId ?? current.telegramChatId).trim(),
         telegramBotToken: body.telegramBotToken ? String(body.telegramBotToken).trim() : current.telegramBotToken,
       };
-      writeJson(NOTIFICATIONS_FILE, updated);
+      writeJson(NOTIFICATIONS_FILE, updated, true);
       return sendJson(res, 200, {
         ok: true,
         browserEnabled: updated.browserEnabled,
