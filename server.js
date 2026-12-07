@@ -25,6 +25,7 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -821,6 +822,17 @@ const server = http.createServer(async (req, res) => {
       if (fs.existsSync(CUSTOM_SCHEDULE_FILE)) fs.unlinkSync(CUSTOM_SCHEDULE_FILE);
       dashboardCache = { timestamp: 0, data: null };
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/schedule/template.csv" && req.method === "GET") {
+      const templatePath = path.join(PUBLIC_DIR, "training-plan-template.csv");
+      const content = fs.readFileSync(templatePath, "utf8");
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="training-plan-template.csv"',
+        "Cache-Control": "no-store",
+      });
+      return res.end(content);
     }
 
     if (pathname === "/api/notifications" && req.method === "GET") {

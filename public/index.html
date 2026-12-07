@@ -212,16 +212,20 @@
                 <input id="upload-race-date" type="date" />
               </label>
             </div>
-            <div class="form-actions">
+            <div class="form-actions" style="flex-wrap: wrap;">
               <button class="btn btn-primary" type="submit">Upload Plan</button>
-              <button id="reset-schedule-btn" class="btn btn-secondary" type="button">Reset Bawaan</button>
+              <a class="btn btn-secondary" href="/api/schedule/template.csv" download="training-plan-template.csv">Download Template CSV</a>
+              <button id="reset-schedule-btn" class="btn btn-ghost" type="button">Reset Bawaan</button>
             </div>
             <p id="upload-status-msg" class="muted small-note hidden"></p>
           </form>
         </article>
 
         <article class="card">
-          <h3>Notifikasi Harian</h3>
+          <div class="card-head">
+            <h3>Notifikasi Harian</h3>
+            <span id="notif-state-badge" class="badge badge-warn">Nonaktif</span>
+          </div>
           <p class="muted small-note">
             Terima pengingat jadwal latihan &amp; aturan shift setiap hari (WIB). Untuk pengiriman otomatis saat HP/browser ditutup, aktifkan pengingat <strong>Telegram</strong>.
           </p>
@@ -248,9 +252,10 @@
               <span>Telegram Chat ID</span>
               <input id="notif-tg-chatid" type="text" placeholder="Contoh: 123456789" />
             </label>
-            <div class="form-actions">
+            <div class="form-actions" style="flex-wrap: wrap;">
               <button class="btn btn-primary" type="submit">Simpan Notifikasi</button>
               <button id="test-notif-btn" class="btn btn-secondary" type="button">Test Kirim</button>
+              <button id="disable-all-notif-btn" class="btn btn-ghost" type="button">Matikan Semua</button>
               <span id="notif-status-msg" class="saved-msg hidden"></span>
             </div>
           </form>

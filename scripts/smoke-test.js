@@ -55,23 +55,34 @@ async function run() {
     const notifJson = await notifRes.json();
     assert.ok(notifJson.preview && notifJson.preview.title);
 
-    const sampleCsv = [
-      "TANGGAL,HARI,MINGGU,FASE,SHIFT KERJA,LONG RUN / KEY,SESI KUALITAS,EASY / LAINNYA,STRENGTH,CATATAN & ATURAN SHIFT",
-      "7 Des 2026,Senin,W1,RE-ENTRY,MALAM 20-08,-,-,Easy 30' Z1-Z2,-,Test catatan",
-    ].join("\n");
+    const tplRes = await fetch(`${BASE_URL}/api/schedule/template.csv`);
+    assert.strictEqual(tplRes.status, 200, "GET /api/schedule/template.csv should return 200");
+    const tplText = await tplRes.text();
+    assert.ok(tplText.includes("TANGGAL,HARI,MINGGU"), "Template CSV should have expected header");
+
     const uploadRes = await fetch(`${BASE_URL}/api/schedule/upload`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: "test.csv", content: sampleCsv }),
+      body: JSON.stringify({ filename: "training-plan-template.csv", content: tplText }),
     });
     assert.strictEqual(uploadRes.status, 200, "POST /api/schedule/upload should return 200");
     const uploadJson = await uploadRes.json();
-    assert.strictEqual(uploadJson.count, 1);
+    assert.strictEqual(uploadJson.count, 7);
+
+    const disableNotifRes = await fetch(`${BASE_URL}/api/notifications`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ browserEnabled: false, telegramEnabled: false, reminderTime: "04:15" }),
+    });
+    assert.strictEqual(disableNotifRes.status, 200);
+    const disableNotifJson = await disableNotifRes.json();
+    assert.strictEqual(disableNotifJson.browserEnabled, false);
+    assert.strictEqual(disableNotifJson.telegramEnabled, false);
 
     const resetRes = await fetch(`${BASE_URL}/api/schedule/reset`, { method: "POST" });
     assert.strictEqual(resetRes.status, 200, "POST /api/schedule/reset should return 200");
 
-    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/notifications, /api/schedule/upload");
+    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/schedule/template.csv, /api/notifications, /api/schedule/upload");
   } finally {
     child.kill("SIGTERM");
   }

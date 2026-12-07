@@ -4,6 +4,7 @@ const state = {
   demoMode: false,
   activeTab: "coach",
   filterType: "ALL",
+  notifBrowserEnabled: false,
 };
 
 const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
@@ -281,121 +282,7 @@ function renderConnectionSection(status) {
     `;
     document.getElementById("disconnect-btn").addEventListener("click", async () => {
       await fetch("/api/disconnect", { method: "POST" });
-      await document.getElementById("upload-plan-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const fileInput = document.getElementById("plan-file-input");
-  const statusEl = document.getElementById("upload-status-msg");
-  const file = fileInput.files?.[0];
-  if (!file) return;
-
-  statusEl.classList.remove("hidden");
-  statusEl.textContent = "Mengunggah & memproses jadwal...";
-
-  try {
-    const content = await file.text();
-    const res = await fetch("/api/schedule/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        filename: file.name,
-        content,
-        raceName: document.getElementById("upload-race-name").value.trim(),
-        raceDate: document.getElementById("upload-race-date").value,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Gagal mengunggah jadwal");
-    statusEl.textContent = `Berhasil! ${data.count} hari (${data.totalWeeks} minggu: ${data.firstDate} s.d. ${data.lastDate}) dimuat.`;
-    fileInput.value = "";
-    await loadDashboard(true);
-  } catch (err) {
-    statusEl.textContent = `Error: ${err.message}`;
-  }
-});
-
-document.getElementById("reset-schedule-btn").addEventListener("click", async () => {
-  const statusEl = document.getElementById("upload-status-msg");
-  await fetch("/api/schedule/reset", { method: "POST" });
-  statusEl.classList.remove("hidden");
-  statusEl.textContent = "Jadwal dikembalikan ke program bawaan 26 minggu.";
-  await loadDashboard(true);
-});
-
-document.getElementById("browser-notif-btn").addEventListener("click", async () => {
-  if (!("Notification" in window)) {
-    alert("Browser ini tidak mendukung Notification API.");
-    return;
-  }
-  const permission = await Notification.requestPermission();
-  const btn = document.getElementById("browser-notif-btn");
-  if (permission === "granted") {
-    btn.textContent = "Browser Aktif ✓";
-    await fetch("/api/notifications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        browserEnabled: true,
-        reminderTime: document.getElementById("notif-time").value,
-        telegramEnabled: document.getElementById("notif-tg-enabled").checked,
-      }),
-    });
-    const res = await fetch("/api/notifications");
-    const cfg = await res.json();
-    if (cfg.preview) {
-      await showBrowserNotification(cfg.preview.title, cfg.preview.body);
-    }
-  } else {
-    btn.textContent = "Izin Ditolak";
-  }
-});
-
-document.getElementById("notif-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const msgEl = document.getElementById("notif-status-msg");
-  const res = await fetch("/api/notifications", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      browserEnabled: "Notification" in window && Notification.permission === "granted",
-      reminderTime: document.getElementById("notif-time").value,
-      telegramEnabled: document.getElementById("notif-tg-enabled").checked,
-      telegramBotToken: document.getElementById("notif-tg-token").value.trim(),
-      telegramChatId: document.getElementById("notif-tg-chatid").value.trim(),
-    }),
-  });
-  msgEl.classList.remove("hidden");
-  if (res.ok) {
-    document.getElementById("notif-tg-token").value = "";
-    msgEl.textContent = "Tersimpan!";
-    await loadNotificationSettings();
-  } else {
-    msgEl.textContent = "Gagal menyimpan";
-  }
-  setTimeout(() => msgEl.classList.add("hidden"), 2500);
-});
-
-document.getElementById("test-notif-btn").addEventListener("click", async () => {
-  const msgEl = document.getElementById("notif-status-msg");
-  msgEl.classList.remove("hidden");
-  msgEl.textContent = "Mengirim...";
-  const res = await fetch("/api/notifications/test", { method: "POST" });
-  const data = await res.json().catch(() => ({}));
-  if (res.ok) {
-    msgEl.textContent = "Terkirim ke Telegram!";
-  } else {
-    if ("Notification" in window && Notification.permission === "granted") {
-      const cfgRes = await fetch("/api/notifications");
-      const cfg = await cfgRes.json();
-      if (cfg.preview) await showBrowserNotification(cfg.preview.title, cfg.preview.body);
-      msgEl.textContent = "Notifikasi browser terkirim!";
-    } else {
-      msgEl.textContent = data.error || "Gagal test kirim";
-    }
-  }
-  setTimeout(() => msgEl.classList.add("hidden"), 3000);
-});
-
-initApp();
+      await initApp();
     });
   } else {
     box.innerHTML = `
@@ -475,6 +362,20 @@ async function showBrowserNotification(title, body) {
   return true;
 }
 
+function updateNotificationUiState(browserEnabled, telegramEnabled) {
+  state.notifBrowserEnabled = Boolean(browserEnabled);
+  const browserBtn = document.getElementById("browser-notif-btn");
+  if (browserBtn) {
+    browserBtn.textContent = state.notifBrowserEnabled ? "Matikan di Browser" : "Aktifkan di Browser";
+  }
+  const badge = document.getElementById("notif-state-badge");
+  if (badge) {
+    const active = state.notifBrowserEnabled || Boolean(telegramEnabled);
+    badge.textContent = active ? "Aktif" : "Nonaktif";
+    badge.className = `badge ${active ? "badge-ok" : "badge-warn"}`;
+  }
+}
+
 async function loadNotificationSettings() {
   try {
     const res = await fetch("/api/notifications");
@@ -486,13 +387,11 @@ async function loadNotificationSettings() {
     const tokenInput = document.getElementById("notif-tg-token");
     tokenInput.placeholder = cfg.hasTelegramToken ? "Token tersimpan (kosongkan jika tetap)" : "Tempel token dari @BotFather";
 
-    const browserBtn = document.getElementById("browser-notif-btn");
-    if ("Notification" in window && Notification.permission === "granted") {
-      browserBtn.textContent = "Browser Aktif ✓";
-    }
+    const browserActive = Boolean(cfg.browserEnabled) && "Notification" in window && Notification.permission === "granted";
+    updateNotificationUiState(browserActive, cfg.telegramEnabled);
 
     // Trigger daily browser notification once per day if enabled & granted
-    if (cfg.browserEnabled && "Notification" in window && Notification.permission === "granted" && cfg.preview) {
+    if (browserActive && cfg.preview) {
       const todayKey = new Date().toISOString().slice(0, 10);
       if (localStorage.getItem("pt_last_browser_notif") !== todayKey) {
         await showBrowserNotification(cfg.preview.title, cfg.preview.body);
@@ -618,14 +517,30 @@ document.getElementById("reset-schedule-btn").addEventListener("click", async ()
 });
 
 document.getElementById("browser-notif-btn").addEventListener("click", async () => {
+  const msgEl = document.getElementById("notif-status-msg");
+  if (state.notifBrowserEnabled) {
+    await fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        browserEnabled: false,
+        reminderTime: document.getElementById("notif-time").value,
+        telegramEnabled: document.getElementById("notif-tg-enabled").checked,
+      }),
+    });
+    updateNotificationUiState(false, document.getElementById("notif-tg-enabled").checked);
+    msgEl.classList.remove("hidden");
+    msgEl.textContent = "Notifikasi browser dimatikan.";
+    setTimeout(() => msgEl.classList.add("hidden"), 2500);
+    return;
+  }
+
   if (!("Notification" in window)) {
     alert("Browser ini tidak mendukung Notification API.");
     return;
   }
   const permission = await Notification.requestPermission();
-  const btn = document.getElementById("browser-notif-btn");
   if (permission === "granted") {
-    btn.textContent = "Browser Aktif ✓";
     await fetch("/api/notifications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -635,14 +550,39 @@ document.getElementById("browser-notif-btn").addEventListener("click", async () 
         telegramEnabled: document.getElementById("notif-tg-enabled").checked,
       }),
     });
+    updateNotificationUiState(true, document.getElementById("notif-tg-enabled").checked);
     const res = await fetch("/api/notifications");
     const cfg = await res.json();
     if (cfg.preview) {
       await showBrowserNotification(cfg.preview.title, cfg.preview.body);
     }
   } else {
-    btn.textContent = "Izin Ditolak";
+    msgEl.classList.remove("hidden");
+    msgEl.textContent = "Izin notifikasi ditolak browser.";
+    setTimeout(() => msgEl.classList.add("hidden"), 2500);
   }
+});
+
+document.getElementById("disable-all-notif-btn").addEventListener("click", async () => {
+  const msgEl = document.getElementById("notif-status-msg");
+  document.getElementById("notif-tg-enabled").checked = false;
+  const res = await fetch("/api/notifications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      browserEnabled: false,
+      reminderTime: document.getElementById("notif-time").value,
+      telegramEnabled: false,
+    }),
+  });
+  msgEl.classList.remove("hidden");
+  if (res.ok) {
+    updateNotificationUiState(false, false);
+    msgEl.textContent = "Semua notifikasi dimatikan.";
+  } else {
+    msgEl.textContent = "Gagal mematikan notifikasi.";
+  }
+  setTimeout(() => msgEl.classList.add("hidden"), 2500);
 });
 
 document.getElementById("notif-form").addEventListener("submit", async (e) => {
@@ -652,7 +592,7 @@ document.getElementById("notif-form").addEventListener("submit", async (e) => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      browserEnabled: "Notification" in window && Notification.permission === "granted",
+      browserEnabled: state.notifBrowserEnabled,
       reminderTime: document.getElementById("notif-time").value,
       telegramEnabled: document.getElementById("notif-tg-enabled").checked,
       telegramBotToken: document.getElementById("notif-tg-token").value.trim(),
