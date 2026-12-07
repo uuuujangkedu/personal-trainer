@@ -1652,6 +1652,7 @@ const server = http.createServer(async (req, res) => {
         "Jawab ringkas, praktis, empatik, dan berbasis data Strava serta aturan kerja shift 2-2-2 (PAGI 08-20, MALAM 20-08, OFF).",
         "Aturan shift penting: H+1 pasca malam = pemulihan ringan/mobilitas; OFF ke-2 = Long Run/Key Day; MALAM 2 = Z1 sangat ringan atau REST.",
         `Konteks hari ini (${ctx.todayStr} WIB), target race: ${ctx.raceName} (${ctx.raceDate}), minggu berjalan: ${ctx.currentWeek}.`,
+        `Pengaturan target mingguan aktif (auto/manual): ${JSON.stringify(ctx.plan)}`,
         `Target Short/Mid/Long-Term & progres Strava saat ini: ${JSON.stringify(ctx.goals)}`,
         `Jadwal minggu ini: ${JSON.stringify(ctx.weekDays)}`,
         `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
@@ -1693,6 +1694,7 @@ const server = http.createServer(async (req, res) => {
       const prompt = [
         `Tanggal hari ini (WIB): ${ctx.todayStr}`,
         `Target race: ${ctx.raceName} (${ctx.raceDate})`,
+        `Pengaturan target mingguan aktif (auto/manual): ${JSON.stringify(ctx.plan)}`,
         `Target Short/Mid/Long-Term (jaga keseimbangan dengan A-Goal ultra trail): ${JSON.stringify(ctx.goals)}`,
         `Catatan/kondisi atlet: ${conditionNote}`,
         `Jadwal minggu ${ctx.currentWeek} saat ini: ${JSON.stringify(ctx.weekDays)}`,
