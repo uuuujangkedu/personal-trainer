@@ -91,24 +91,35 @@ def main() -> None:
         if not isinstance(nights, list):
             nights = []
         latest_night = nights[-1] if nights else {}
+        readiness_obj = latest_night.get("readiness") if isinstance(latest_night.get("readiness"), dict) else {}
 
         total_min = (
-            latest_night.get("total_sleep_minutes")
+            latest_night.get("total_asleep_minutes")
+            or latest_night.get("total_sleep_minutes")
             or latest_night.get("sleep_minutes")
             or latest_night.get("duration_minutes")
             or 0
         )
         sleep_hours = round(float(total_min) / 60.0, 2) if total_min else None
 
-        readiness = latest_night.get("readiness_score") or pick_latest_value(
-            readiness_res, ["readiness_score", "score", "value"]
+        readiness = (
+            readiness_obj.get("readiness_score")
+            or latest_night.get("readiness_score")
+            or pick_latest_value(readiness_res, ["readiness_score", "score", "value"])
         )
         hrv_ms = (
-            latest_night.get("overnight_hrv_rmssd_ms")
+            readiness_obj.get("sleep_hrv_rmssd_ms")
+            or latest_night.get("overnight_hrv_rmssd_ms")
             or latest_night.get("hrv_rmssd_ms")
-            or pick_latest_value(hrv_res, ["hrv_rmssd_ms", "overnight_hrv_rmssd_ms", "rmssd_ms", "value", "avg"])
+            or pick_latest_value(
+                hrv_res,
+                ["overnight_rmssd_ms", "sleep_hrv_rmssd_ms", "hrv_rmssd_ms", "rmssd_ms", "value"],
+            )
         )
-        resting_hr = pick_latest_value(rhr_res, ["resting_heart_rate", "rhr", "bpm", "value"])
+        resting_hr = (
+            latest_night.get("resting_heart_rate_bpm")
+            or pick_latest_value(rhr_res, ["resting_heart_rate_bpm", "resting_heart_rate", "rhr", "bpm", "value"])
+        )
         body_charge = pick_latest_value(body_res, ["body_charge", "latest", "current", "max", "value"])
         stress_avg = pick_latest_value(stress_res, ["avg", "average", "stress_avg", "value"])
         spo2 = latest_night.get("overnight_spo2_avg") or latest_night.get("spo2_avg")
@@ -120,15 +131,24 @@ def main() -> None:
 
         compact_nights = []
         for n in nights[-5:]:
-            mins = n.get("total_sleep_minutes") or n.get("sleep_minutes") or n.get("duration_minutes") or 0
+            mins = (
+                n.get("total_asleep_minutes")
+                or n.get("total_sleep_minutes")
+                or n.get("sleep_minutes")
+                or n.get("duration_minutes")
+                or 0
+            )
+            r_obj = n.get("readiness") if isinstance(n.get("readiness"), dict) else {}
             compact_nights.append(
                 {
                     "date": n.get("date") or n.get("date_time"),
                     "sleepHours": round(float(mins) / 60.0, 2) if mins else None,
-                    "deepMin": n.get("deep_sleep_minutes") or n.get("deep_minutes"),
-                    "remMin": n.get("rem_sleep_minutes") or n.get("rem_minutes"),
-                    "readiness": n.get("readiness_score"),
-                    "hrvMs": n.get("overnight_hrv_rmssd_ms") or n.get("hrv_rmssd_ms"),
+                    "sleepScore": n.get("sleep_score"),
+                    "deepMin": n.get("deep_minutes") or n.get("deep_sleep_minutes"),
+                    "remMin": n.get("rem_minutes") or n.get("rem_sleep_minutes"),
+                    "restingHr": n.get("resting_heart_rate_bpm"),
+                    "readiness": r_obj.get("readiness_score") or n.get("readiness_score"),
+                    "hrvMs": r_obj.get("sleep_hrv_rmssd_ms") or n.get("overnight_hrv_rmssd_ms"),
                 }
             )
 
@@ -138,10 +158,11 @@ def main() -> None:
             "latest": {
                 "date": latest_night.get("date") or latest_night.get("date_time") or end,
                 "sleepHours": sleep_hours,
-                "deepMin": latest_night.get("deep_sleep_minutes") or latest_night.get("deep_minutes"),
-                "remMin": latest_night.get("rem_sleep_minutes") or latest_night.get("rem_minutes"),
-                "lightMin": latest_night.get("light_sleep_minutes") or latest_night.get("light_minutes"),
-                "efficiency": latest_night.get("sleep_efficiency_pct") or latest_night.get("efficiency"),
+                "sleepScore": latest_night.get("sleep_score"),
+                "deepMin": latest_night.get("deep_minutes") or latest_night.get("deep_sleep_minutes"),
+                "remMin": latest_night.get("rem_minutes") or latest_night.get("rem_sleep_minutes"),
+                "lightMin": latest_night.get("light_minutes") or latest_night.get("light_sleep_minutes"),
+                "efficiency": latest_night.get("sleep_efficiency_percent") or latest_night.get("efficiency"),
                 "readiness": readiness,
                 "hrvMs": hrv_ms,
                 "restingHr": resting_hr,
