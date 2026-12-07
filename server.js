@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const crypto = require("crypto");
 const { URL } = require("url");
 
 const ROOT_DIR = __dirname;
@@ -22,6 +23,18 @@ const CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET || "";
 const BASE_URL = (process.env.BASE_URL || "").replace(/\/+$/, "");
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const APP_USERNAME = process.env.APP_USERNAME || "riszki";
+const APP_PASSWORD = process.env.APP_PASSWORD || "";
+const SESSION_SECRET =
+  process.env.SESSION_SECRET ||
+  crypto.createHash("sha256").update(`${CLIENT_SECRET}:${APP_PASSWORD}:pt-coach`).digest("hex");
+const CONTACT_NAME = process.env.CONTACT_NAME || "Riszki Fadhillah";
+const CONTACT_URL =
+  process.env.CONTACT_URL ||
+  "mailto:riszkifadhillah22@gmail.com?subject=Tertarik%20Personal%20Trainer%20AI";
+const CONTACT_LABEL = process.env.CONTACT_LABEL || "Hubungi Saya";
+const SESSION_COOKIE_NAME = "pt_session";
+const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -92,6 +105,63 @@ function readJson(filePath, fallback = null) {
 function writeJson(filePath, data) {
   ensureDataDir();
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+}
+
+function isAuthEnabled() {
+  return Boolean(APP_PASSWORD && APP_PASSWORD !== "ganti_password_aman_anda");
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function createSessionToken(username) {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC;
+  const payload = Buffer.from(JSON.stringify({ u: username, exp })).toString("base64url");
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  const expectedSig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+  if (!safeEqual(sig, expectedSig)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!data.exp || data.exp < Math.floor(Date.now() / 1000)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function isOwnerAuthenticated(req) {
+  if (!isAuthEnabled()) return true;
+  const cookies = parseCookies(req);
+  return Boolean(verifySessionToken(cookies[SESSION_COOKIE_NAME]));
+}
+
+function requireOwner(req, res) {
+  if (isOwnerAuthenticated(req)) return true;
+  sendJson(res, 401, { error: "auth_required", message: "Silakan login sebagai Owner terlebih dahulu." });
+  return false;
 }
 
 function isAiConfigured() {
@@ -775,11 +845,11 @@ function getDemoDashboard(plan) {
   return {
     demo: true,
     athlete: {
-      id: 133213688,
-      firstname: "Riszki",
-      lastname: "Fadhillah",
-      username: "riszki_fadhillah",
-      city: "North Jakarta",
+      id: 0,
+      firstname: "Demo",
+      lastname: "Athlete",
+      username: "demo_runner",
+      city: "Jakarta",
       country: "Indonesia",
       premium: true,
     },
@@ -822,19 +892,65 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === "/api/status" && req.method === "GET") {
-      const tokens = readJson(TOKENS_FILE);
+      const authenticated = isOwnerAuthenticated(req);
+      const tokens = authenticated ? readJson(TOKENS_FILE) : null;
       return sendJson(res, 200, {
+        authEnabled: isAuthEnabled(),
+        authenticated,
         configured: isConfigured(),
         connected: Boolean(tokens && tokens.access_token),
         aiConfigured: isAiConfigured(),
         aiModel: GEMINI_MODEL,
-        athlete: tokens?.athlete || null,
-        lanUrls: getLanUrls(PORT),
+        athlete: authenticated ? tokens?.athlete || null : null,
+        lanUrls: authenticated ? getLanUrls(PORT) : [],
         port: PORT,
+        contact: {
+          name: CONTACT_NAME,
+          url: CONTACT_URL,
+          label: CONTACT_LABEL,
+        },
       });
     }
 
+    if (pathname === "/api/auth/login" && req.method === "POST") {
+      if (!isAuthEnabled()) {
+        return sendJson(res, 200, { ok: true, authenticated: true });
+      }
+      const body = await readBody(req);
+      const inputUser = String(body.username || "").trim();
+      const inputPass = String(body.password || "");
+      const userOk = !inputUser || safeEqual(inputUser.toLowerCase(), APP_USERNAME.toLowerCase());
+      const passOk = safeEqual(inputPass, APP_PASSWORD);
+      if (!userOk || !passOk) {
+        return sendJson(res, 401, { error: "Username atau password salah." });
+      }
+      const token = createSessionToken(APP_USERNAME);
+      const isHttps =
+        req.headers["x-forwarded-proto"] === "https" || BASE_URL.startsWith("https://");
+      const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(
+        token
+      )}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}${
+        isHttps ? "; Secure" : ""
+      }`;
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": cookie,
+        "Cache-Control": "no-store",
+      });
+      return res.end(JSON.stringify({ ok: true, authenticated: true }));
+    }
+
+    if (pathname === "/api/auth/logout" && req.method === "POST") {
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
+        "Cache-Control": "no-store",
+      });
+      return res.end(JSON.stringify({ ok: true, authenticated: false }));
+    }
+
     if (pathname === "/auth/strava" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       if (!isConfigured()) {
         res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
         return res.end("STRAVA_CLIENT_ID dan STRAVA_CLIENT_SECRET belum diisi di file .env");
@@ -851,6 +967,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/auth/callback" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       const code = reqUrl.searchParams.get("code");
       const error = reqUrl.searchParams.get("error");
       if (error || !code) {
@@ -885,18 +1002,27 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/disconnect" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       if (fs.existsSync(TOKENS_FILE)) fs.unlinkSync(TOKENS_FILE);
       dashboardCache = { timestamp: 0, data: null };
       return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === "/api/plan" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       const plan = readJson(PLAN_FILE, DEFAULT_PLAN);
       return sendJson(res, 200, plan);
     }
 
     if (pathname === "/api/schedule" && req.method === "GET") {
-      const schedule = loadSchedule();
+      const schedule = isOwnerAuthenticated(req)
+        ? loadSchedule()
+        : readJson(SCHEDULE_FILE, {
+            raceName: "Ultra Trail 57 km D+6.405",
+            raceDate: "2027-06-05",
+            totalWeeks: 26,
+            days: [],
+          });
       const weekFilter = reqUrl.searchParams.get("week");
       const days = weekFilter ? schedule.days.filter((d) => d.week === weekFilter) : schedule.days;
       return sendJson(res, 200, {
@@ -909,6 +1035,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/schedule/upload" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const body = await readBody(req);
       const parsed = parseScheduleUpload(body);
       writeJson(CUSTOM_SCHEDULE_FILE, parsed);
@@ -924,6 +1051,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/schedule/reset" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       if (fs.existsSync(CUSTOM_SCHEDULE_FILE)) fs.unlinkSync(CUSTOM_SCHEDULE_FILE);
       dashboardCache = { timestamp: 0, data: null };
       return sendJson(res, 200, { ok: true });
@@ -941,6 +1069,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/notifications" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       const cfg = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
       return sendJson(res, 200, {
         browserEnabled: Boolean(cfg.browserEnabled),
@@ -954,6 +1083,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/notifications" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const body = await readBody(req);
       const current = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
       const updated = {
@@ -976,6 +1106,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/notifications/test" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const cfg = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
       if (!cfg.telegramBotToken || !cfg.telegramChatId) {
         return sendJson(res, 400, { error: "Isi Telegram Bot Token dan Chat ID terlebih dahulu." });
@@ -986,6 +1117,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/coach/history" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       const history = readJson(COACH_HISTORY_FILE, []);
       return sendJson(res, 200, {
         aiConfigured: isAiConfigured(),
@@ -995,11 +1127,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/coach/clear" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       writeJson(COACH_HISTORY_FILE, []);
       return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === "/api/coach/chat" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const body = await readBody(req);
       const userMessage = String(body.message || "").trim();
       if (!userMessage) return sendJson(res, 400, { error: "Pesan tidak boleh kosong." });
@@ -1033,6 +1167,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/coach/adapt-week" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const body = await readBody(req);
       const conditionNote = String(body.note || "Sesuaikan jadwal minggu ini berdasarkan aktivitas Strava terakhir.").trim();
       const ctx = await getCoachContext();
@@ -1112,6 +1247,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/api/plan" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
       const body = await readBody(req);
       const current = readJson(PLAN_FILE, DEFAULT_PLAN);
       const updated = {
@@ -1129,8 +1265,9 @@ const server = http.createServer(async (req, res) => {
       const plan = readJson(PLAN_FILE, DEFAULT_PLAN);
       const isDemo = reqUrl.searchParams.get("demo") === "1";
       if (isDemo) {
-        return sendJson(res, 200, getDemoDashboard(plan));
+        return sendJson(res, 200, getDemoDashboard(DEFAULT_PLAN));
       }
+      if (!requireOwner(req, res)) return;
 
       const accessToken = await getValidAccessToken();
       if (!accessToken) {
@@ -1162,6 +1299,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname.startsWith("/api/activities/") && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
       const id = pathname.split("/").pop();
       if (!/^\d+$/.test(id)) {
         return sendJson(res, 400, { error: "Invalid activity ID" });

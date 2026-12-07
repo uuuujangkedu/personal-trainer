@@ -12,7 +12,50 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
+  <section id="auth-gate" class="auth-gate hidden">
+    <div class="auth-card card">
+      <div class="brand" style="margin-bottom: 14px;">
+        <span class="brand-mark" aria-hidden="true">PT</span>
+        <div>
+          <h1>Personal Trainer</h1>
+          <p class="subtitle">Strava &amp; AI Running Coach</p>
+        </div>
+      </div>
+
+      <h2>Login Owner</h2>
+      <p class="muted" style="margin-bottom: 12px;">
+        Masuk untuk mengakses data Strava pribadi, AI Coach, dan pengaturan jadwal Anda.
+      </p>
+
+      <form id="login-form" class="form-stack">
+        <label>
+          <span>Username</span>
+          <input id="login-username" type="text" value="riszki" autocomplete="username" required />
+        </label>
+        <label>
+          <span>Password</span>
+          <input id="login-password" type="password" placeholder="Masukkan password owner" autocomplete="current-password" required />
+        </label>
+        <p id="login-error" class="auth-error hidden"></p>
+        <button id="login-submit-btn" class="btn btn-primary" type="submit">Masuk sebagai Owner</button>
+      </form>
+
+      <hr class="divider" />
+
+      <div class="demo-cta-box">
+        <h3>Ingin Mencoba Dulu?</h3>
+        <p class="muted small-note">
+          Jelajahi tampilan dashboard, jadwal latihan 26 minggu, dan simulasi AI Coach tanpa perlu login.
+        </p>
+        <div class="setup-actions" style="margin-top: 10px;">
+          <button id="gate-demo-btn" class="btn btn-secondary" type="button">Coba Mode Demo</button>
+          <a id="gate-contact-btn" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Tertarik? Hubungi Saya</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <header id="app-topbar" class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">PT</span>
@@ -31,11 +74,12 @@
 
       <div class="topbar-actions">
         <button id="refresh-btn" class="btn btn-ghost" type="button" title="Muat ulang data">Sync</button>
+        <button id="logout-btn" class="btn btn-ghost hidden" type="button" title="Keluar">Keluar</button>
       </div>
     </div>
   </header>
 
-  <main class="container">
+  <main id="app-main" class="container">
     <section id="setup-banner" class="card setup-card hidden">
       <div class="setup-header">
         <span class="badge badge-warn">Belum Terhubung</span>
@@ -51,8 +95,11 @@
     </section>
 
     <section id="demo-bar" class="demo-bar hidden">
-      <span>Sedang menampilkan <strong>Mode Demo</strong> (data contoh).</span>
-      <button id="exit-demo-btn" class="btn-link" type="button">Kembali ke Akun Asli</button>
+      <span><strong>Mode Demo</strong> (data contoh) — Tertarik punya Personal Trainer AI seperti ini?</span>
+      <div class="demo-bar-actions">
+        <a id="demo-contact-btn" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Hubungi Saya</a>
+        <button id="exit-demo-btn" class="btn-link" type="button">Login Owner</button>
+      </div>
     </section>
 
     <!-- TAB: COACH -->
@@ -313,7 +360,7 @@
   </main>
 
   <!-- MOBILE BOTTOM NAV -->
-  <nav class="mobile-nav" aria-label="Navigasi mobile">
+  <nav id="app-mobile-nav" class="mobile-nav" aria-label="Navigasi mobile">
     <button class="mobile-nav-btn active" data-tab="coach">Coach</button>
     <button class="mobile-nav-btn" data-tab="ai">AI Coach</button>
     <button class="mobile-nav-btn" data-tab="activities">Aktivitas</button>

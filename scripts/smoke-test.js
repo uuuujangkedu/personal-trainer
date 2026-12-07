@@ -21,7 +21,7 @@ async function waitForServer(retries = 20) {
 async function run() {
   const serverPath = path.join(__dirname, "..", "server.js");
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: String(TEST_PORT) },
+    env: { ...process.env, PORT: String(TEST_PORT), APP_PASSWORD: "smoke-secret-password" },
     stdio: "pipe",
   });
 
@@ -36,7 +36,15 @@ async function run() {
     const statusJson = await statusRes.json();
     assert.strictEqual(typeof statusJson.configured, "boolean");
     assert.strictEqual(typeof statusJson.connected, "boolean");
+    assert.strictEqual(statusJson.authEnabled, true);
+    assert.strictEqual(statusJson.authenticated, false);
+    assert.ok(statusJson.contact && statusJson.contact.url);
 
+    // Unauthenticated guest should be blocked from private routes
+    const unauthCoach = await fetch(`${BASE_URL}/api/coach/history`);
+    assert.strictEqual(unauthCoach.status, 401, "Guest should get 401 on /api/coach/history");
+
+    // Demo dashboard should still be public
     const demoRes = await fetch(`${BASE_URL}/api/dashboard?demo=1`);
     assert.strictEqual(demoRes.status, 200, "GET /api/dashboard?demo=1 should return 200");
     const demoJson = await demoRes.json();
@@ -45,12 +53,31 @@ async function run() {
     assert.ok(demoJson.coaching && demoJson.coaching.nextWorkout);
     assert.ok(demoJson.coaching.schedule && demoJson.coaching.schedule.weekDays.length === 7);
 
+    // Wrong password should fail
+    const badLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "riszki", password: "wrong" }),
+    });
+    assert.strictEqual(badLogin.status, 401);
+
+    // Correct owner login should return session cookie
+    const goodLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "riszki", password: "smoke-secret-password" }),
+    });
+    assert.strictEqual(goodLogin.status, 200);
+    const setCookie = goodLogin.headers.get("set-cookie");
+    assert.ok(setCookie && setCookie.includes("pt_session="), "Login should set pt_session cookie");
+    const cookieHeader = { Cookie: setCookie.split(";")[0] };
+
     const schedRes = await fetch(`${BASE_URL}/api/schedule?week=W1`);
     assert.strictEqual(schedRes.status, 200, "GET /api/schedule?week=W1 should return 200");
     const schedJson = await schedRes.json();
     assert.strictEqual(schedJson.days.length, 7);
 
-    const notifRes = await fetch(`${BASE_URL}/api/notifications`);
+    const notifRes = await fetch(`${BASE_URL}/api/notifications`, { headers: cookieHeader });
     assert.strictEqual(notifRes.status, 200, "GET /api/notifications should return 200");
     const notifJson = await notifRes.json();
     assert.ok(notifJson.preview && notifJson.preview.title);
@@ -62,7 +89,7 @@ async function run() {
 
     const uploadRes = await fetch(`${BASE_URL}/api/schedule/upload`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cookieHeader },
       body: JSON.stringify({ filename: "training-plan-template.csv", content: tplText }),
     });
     assert.strictEqual(uploadRes.status, 200, "POST /api/schedule/upload should return 200");
@@ -71,7 +98,7 @@ async function run() {
 
     const disableNotifRes = await fetch(`${BASE_URL}/api/notifications`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cookieHeader },
       body: JSON.stringify({ browserEnabled: false, telegramEnabled: false, reminderTime: "04:15" }),
     });
     assert.strictEqual(disableNotifRes.status, 200);
@@ -79,16 +106,16 @@ async function run() {
     assert.strictEqual(disableNotifJson.browserEnabled, false);
     assert.strictEqual(disableNotifJson.telegramEnabled, false);
 
-    const resetRes = await fetch(`${BASE_URL}/api/schedule/reset`, { method: "POST" });
+    const resetRes = await fetch(`${BASE_URL}/api/schedule/reset`, { method: "POST", headers: cookieHeader });
     assert.strictEqual(resetRes.status, 200, "POST /api/schedule/reset should return 200");
 
-    const coachRes = await fetch(`${BASE_URL}/api/coach/history`);
+    const coachRes = await fetch(`${BASE_URL}/api/coach/history`, { headers: cookieHeader });
     assert.strictEqual(coachRes.status, 200, "GET /api/coach/history should return 200");
     const coachJson = await coachRes.json();
     assert.strictEqual(typeof coachJson.aiConfigured, "boolean");
     assert.ok(Array.isArray(coachJson.history));
 
-    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/schedule/template.csv, /api/notifications, /api/schedule/upload, /api/coach/history");
+    console.log("Smoke test passed: auth gate, demo mode, owner login, schedule, notifications, coach");
   } finally {
     child.kill("SIGTERM");
   }

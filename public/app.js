@@ -325,9 +325,45 @@ async function loadDashboard(forceRefresh = false) {
   renderDashboard(data);
 }
 
+function showAuthGate(show) {
+  document.getElementById("auth-gate").classList.toggle("hidden", !show);
+  document.getElementById("app-topbar").classList.toggle("hidden", show);
+  document.getElementById("app-main").classList.toggle("hidden", show);
+  document.getElementById("app-mobile-nav").classList.toggle("hidden", show);
+}
+
+function applyContactLinks(contact) {
+  if (!contact) return;
+  const url = contact.url || "#";
+  const label = contact.label || "Hubungi Saya";
+  const gateBtn = document.getElementById("gate-contact-btn");
+  const demoBtn = document.getElementById("demo-contact-btn");
+  if (gateBtn) {
+    gateBtn.href = url;
+    gateBtn.textContent = `Tertarik? ${label}`;
+  }
+  if (demoBtn) {
+    demoBtn.href = url;
+    demoBtn.textContent = label;
+  }
+}
+
 async function initApp() {
   const statusRes = await fetch("/api/status");
   state.status = await statusRes.json();
+  applyContactLinks(state.status.contact);
+
+  const logoutBtn = document.getElementById("logout-btn");
+  if (logoutBtn) {
+    logoutBtn.classList.toggle("hidden", !(state.status.authEnabled && state.status.authenticated));
+  }
+
+  if (state.status.authEnabled && !state.status.authenticated && !state.demoMode) {
+    showAuthGate(true);
+    return;
+  }
+
+  showAuthGate(false);
   renderConnectionSection(state.status);
 
   const connectBtn = document.getElementById("connect-strava-btn");
@@ -340,7 +376,9 @@ async function initApp() {
   }
 
   await loadDashboard();
-  await loadNotificationSettings();
+  if (state.status.authenticated) {
+    await loadNotificationSettings();
+  }
   await loadCoachHistory();
   registerServiceWorker();
 }
@@ -444,7 +482,52 @@ document.getElementById("demo-btn").addEventListener("click", async () => {
 
 document.getElementById("exit-demo-btn").addEventListener("click", async () => {
   state.demoMode = false;
+  if (state.status?.authEnabled && !state.status?.authenticated) {
+    showAuthGate(true);
+    return;
+  }
   await loadDashboard();
+});
+
+document.getElementById("gate-demo-btn").addEventListener("click", async () => {
+  state.demoMode = true;
+  await initApp();
+});
+
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("login-error");
+  const btn = document.getElementById("login-submit-btn");
+  errEl.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "Memeriksa...";
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("login-username").value.trim(),
+        password: document.getElementById("login-password").value,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Login gagal");
+    document.getElementById("login-password").value = "";
+    state.demoMode = false;
+    await initApp();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Masuk sebagai Owner";
+  }
+});
+
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" });
+  state.demoMode = false;
+  await initApp();
 });
 
 document.getElementById("week-selector").addEventListener("change", async (e) => {
@@ -650,6 +733,17 @@ function renderCoachHistory(history) {
 }
 
 async function loadCoachHistory() {
+  if (state.demoMode && !state.status?.authenticated) {
+    document.getElementById("ai-setup-alert").classList.add("hidden");
+    document.getElementById("ai-model-chip").textContent = "Demo Simulasi";
+    renderCoachHistory([
+      {
+        role: "assistant",
+        text: "Halo! Ini adalah simulasi AI Coach di Mode Demo. Coba ketik pertanyaan atau klik salah satu prompt cepat di atas. Jika tertarik membuat versi pribadi yang terhubung ke Strava Anda, klik tombol Hubungi Saya di banner atas!",
+      },
+    ]);
+    return;
+  }
   try {
     const res = await fetch("/api/coach/history");
     if (!res.ok) return;
@@ -666,6 +760,22 @@ async function sendCoachChat(message) {
   const input = document.getElementById("ai-chat-input");
   const sendBtn = document.getElementById("ai-chat-send");
   const thread = document.getElementById("ai-chat-thread");
+
+  if (state.demoMode && !state.status?.authenticated) {
+    const u = document.createElement("div");
+    u.className = "chat-bubble user";
+    u.textContent = message;
+    thread.appendChild(u);
+
+    const a = document.createElement("div");
+    a.className = "chat-bubble assistant";
+    a.textContent =
+      "[Simulasi Mode Demo]\nPada versi penuh yang terhubung ke Strava & Gemini AI, saya akan menganalisis data pace, HR, elevasi, dan rotasi shift kerja Anda lalu langsung memberi saran latihan yang personal.\n\nTertarik membuat versi untuk Anda sendiri? Klik tombol Hubungi Saya di atas!";
+    thread.appendChild(a);
+    thread.scrollTop = thread.scrollHeight;
+    input.value = "";
+    return;
+  }
 
   sendBtn.disabled = true;
   sendBtn.textContent = "...";
@@ -717,6 +827,13 @@ document.getElementById("ai-adapt-form").addEventListener("submit", async (e) =>
   const btn = document.getElementById("ai-adapt-btn");
   const statusEl = document.getElementById("ai-adapt-status");
   const noteInput = document.getElementById("ai-adapt-note");
+
+  if (state.demoMode && !state.status?.authenticated) {
+    statusEl.classList.remove("hidden");
+    statusEl.textContent =
+      "Mode Demo bersifat baca-saja. Pada versi penuh, AI akan otomatis memperbarui jadwal minggu ini di server Anda. Klik Hubungi Saya jika tertarik!";
+    return;
+  }
 
   btn.disabled = true;
   btn.textContent = "Menyesuaikan...";
