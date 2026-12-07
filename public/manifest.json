@@ -4,8 +4,8 @@
   "description": "Aplikasi Personal Trainer simpel yang terhubung dengan Strava untuk web & smartphone.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f5f2",
-  "theme_color": "#fc4c02",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
   "icons": [
     {
       "src": "/icon.svg",

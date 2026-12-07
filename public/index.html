@@ -3,78 +3,115 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#fc4c02" />
+  <meta name="theme-color" content="#fafafa" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>Personal Trainer — Strava Coach</title>
+  <title>Personal Trainer — Strava &amp; Zepp Coach</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- LOGIN GATE -->
   <section id="auth-gate" class="auth-gate hidden">
-    <div class="auth-card card">
-      <div class="brand" style="margin-bottom: 14px;">
-        <span class="brand-mark" aria-hidden="true">PT</span>
-        <div>
-          <h1>Personal Trainer</h1>
-          <p class="subtitle">Strava &amp; AI Running Coach</p>
+    <div class="auth-shell">
+      <div class="auth-card card">
+        <div class="brand brand-gate">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 18l5-8 4 5 5-9 4 12" />
+              <circle cx="17" cy="6" r="1.5" fill="#d94102" stroke="none" />
+            </svg>
+          </span>
+          <div>
+            <h1>Personal Trainer</h1>
+            <p class="subtitle">Logbook ultra-trail, shift kerja, dan AI coach</p>
+          </div>
         </div>
-      </div>
 
-      <h2>Login Owner</h2>
-      <p class="muted" style="margin-bottom: 12px;">
-        Masuk untuk mengakses data Strava pribadi, AI Coach, dan pengaturan jadwal Anda.
-      </p>
+        <svg class="contour-line" viewBox="0 0 360 28" fill="none" aria-hidden="true">
+          <path d="M0 24 C45 24, 60 12, 96 14 C132 16, 154 4, 198 6 C236 8, 260 18, 304 16 C332 15, 344 8, 360 10" stroke="currentColor" stroke-width="1.2" />
+          <path d="M0 26 C55 25, 84 18, 126 20 C168 22, 192 12, 240 14 C284 16, 314 23, 360 21" stroke="currentColor" stroke-width="0.8" opacity="0.5" />
+        </svg>
 
-      <form id="login-form" class="form-stack">
-        <label>
-          <span>Username</span>
-          <input id="login-username" type="text" value="riszki" autocomplete="username" required />
-        </label>
-        <label>
-          <span>Password</span>
-          <input id="login-password" type="password" placeholder="Masukkan password owner" autocomplete="current-password" required />
-        </label>
-        <p id="login-error" class="auth-error hidden"></p>
-        <button id="login-submit-btn" class="btn btn-primary" type="submit">Masuk sebagai Owner</button>
-      </form>
-
-      <hr class="divider" />
-
-      <div class="demo-cta-box">
-        <h3>Ingin Mencoba Dulu?</h3>
-        <p class="muted small-note">
-          Jelajahi tampilan dashboard, jadwal latihan 26 minggu, dan simulasi AI Coach tanpa perlu login.
+        <h2>Masuk ke akun pemilik</h2>
+        <p class="muted auth-desc">
+          Akses data Strava, pemulihan Zepp, jadwal 26 minggu, dan AI coach pribadi Anda.
         </p>
-        <div class="setup-actions" style="margin-top: 10px;">
-          <button id="gate-demo-btn" class="btn btn-secondary" type="button">Coba Mode Demo</button>
-          <a id="gate-contact-btn" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Tertarik? Hubungi Saya</a>
+
+        <form id="login-form" class="form-stack">
+          <label>
+            <span>Username</span>
+            <input id="login-username" type="text" value="riszki" autocomplete="username" required />
+          </label>
+          <label>
+            <span>Password</span>
+            <input id="login-password" type="password" placeholder="Masukkan password" autocomplete="current-password" required />
+          </label>
+          <p id="login-error" class="auth-error hidden"></p>
+          <button id="login-submit-btn" class="btn btn-primary btn-block" type="submit">Masuk</button>
+        </form>
+
+        <hr class="divider" />
+
+        <div class="demo-cta-box">
+          <h3>Pratinjau tanpa akun</h3>
+          <p class="muted small-note">
+            Lihat contoh dashboard, jadwal 26 minggu berbasis shift, dan simulasi AI coach.
+          </p>
+          <div class="setup-actions">
+            <button id="gate-demo-btn" class="btn btn-secondary" type="button">Buka mode demo</button>
+            <a id="gate-contact-btn" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Hubungi saya</a>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
+  <!-- TOP NAVIGATION -->
   <header id="app-topbar" class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">PT</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 18l5-8 4 5 5-9 4 12" />
+            <circle cx="17" cy="6" r="1.5" fill="#d94102" stroke="none" />
+          </svg>
+        </span>
         <div>
           <h1>Personal Trainer</h1>
-          <p id="athlete-subtitle" class="subtitle">Memuat status...</p>
+          <p id="athlete-subtitle" class="subtitle">Memuat data</p>
         </div>
       </div>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
-        <button class="nav-btn active" data-tab="coach">Coach</button>
-        <button class="nav-btn" data-tab="ai">AI Coach</button>
-        <button class="nav-btn" data-tab="activities">Aktivitas</button>
-        <button class="nav-btn" data-tab="plan">Target &amp; Setup</button>
+        <button class="nav-btn active" data-tab="coach" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span>Coach</span>
+        </button>
+        <button class="nav-btn" data-tab="ai" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>AI Coach</span>
+        </button>
+        <button class="nav-btn" data-tab="activities" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4v16"/><path d="M17 4v16"/><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/><path d="M3 20h18" opacity="0"/><circle cx="7" cy="12" r="2" opacity="0"/></svg>
+          <span>Aktivitas</span>
+        </button>
+        <button class="nav-btn" data-tab="plan" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+          <span>Target &amp; Setup</span>
+        </button>
       </nav>
 
       <div class="topbar-actions">
-        <button id="refresh-btn" class="btn btn-ghost" type="button" title="Muat ulang data">Sync</button>
-        <button id="logout-btn" class="btn btn-ghost hidden" type="button" title="Keluar">Keluar</button>
+        <button id="refresh-btn" class="btn btn-ghost btn-icon" type="button" title="Sinkronkan Strava dan Zepp">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          <span>Sync</span>
+        </button>
+        <button id="logout-btn" class="btn btn-ghost hidden" type="button" title="Keluar dari akun pemilik">Keluar</button>
       </div>
     </div>
   </header>
@@ -82,40 +119,46 @@
   <main id="app-main" class="container">
     <section id="setup-banner" class="card setup-card hidden">
       <div class="setup-header">
-        <span class="badge badge-warn">Belum Terhubung</span>
-        <h2>Hubungkan Akun Strava Anda</h2>
-        <p id="setup-message">
-          Isi <code>STRAVA_CLIENT_ID</code> dan <code>STRAVA_CLIENT_SECRET</code> di file <code>.env</code>, lalu klik tombol di bawah untuk login Strava.
+        <span class="tag tag-warn">Strava belum terhubung</span>
+        <h2>Hubungkan akun Strava</h2>
+        <p id="setup-message" class="muted">
+          Isi <code>STRAVA_CLIENT_ID</code> dan <code>STRAVA_CLIENT_SECRET</code> di file <code>.env</code>, lalu otorisasi akun Anda.
         </p>
       </div>
       <div class="setup-actions">
         <a id="connect-strava-btn" class="btn btn-primary" href="/auth/strava">Hubungkan Strava</a>
-        <button id="demo-btn" class="btn btn-secondary" type="button">Lihat Mode Demo</button>
+        <button id="demo-btn" class="btn btn-secondary" type="button">Buka mode demo</button>
       </div>
     </section>
 
     <section id="demo-bar" class="demo-bar hidden">
-      <span><strong>Mode Demo</strong> (data contoh) — Tertarik punya Personal Trainer AI seperti ini?</span>
+      <div class="demo-bar-copy">
+        <span class="status-dot status-dot-warn" aria-hidden="true"></span>
+        <span><strong>Mode demo</strong> · Data contoh. Tertarik membuat versi pribadi untuk akun Anda?</span>
+      </div>
       <div class="demo-bar-actions">
-        <a id="demo-contact-btn" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Hubungi Saya</a>
-        <button id="exit-demo-btn" class="btn-link" type="button">Login Owner</button>
+        <a id="demo-contact-btn" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Hubungi saya</a>
+        <button id="exit-demo-btn" class="btn-link" type="button">Login pemilik</button>
       </div>
     </section>
 
     <!-- TAB: COACH -->
     <section id="tab-coach" class="tab-panel active">
-      <div class="grid-two">
-        <article class="card highlight-card">
+      <div class="grid-hero">
+        <article class="card brief-card stagger-item">
           <div class="card-head">
-            <span id="next-badge" class="badge badge-accent">Rekomendasi</span>
-            <span id="days-since-chip" class="chip">-</span>
+            <span id="next-badge" class="tag tag-accent">Jadwal hari ini</span>
+            <span id="days-since-chip" class="mono-meta">-</span>
           </div>
-          <h2 id="next-title">Memuat rekomendasi...</h2>
-          <p id="next-reason" class="muted"></p>
+          <h2 id="next-title" class="brief-title">Memuat jadwal latihan</h2>
+          <p id="next-reason" class="secondary-text"></p>
+          <svg class="contour-line contour-brief" viewBox="0 0 420 22" fill="none" aria-hidden="true">
+            <path d="M0 19 C50 18, 72 8, 118 11 C164 14, 198 3, 250 6 C300 9, 340 16, 420 11" stroke="currentColor" stroke-width="1.1" />
+          </svg>
           <dl class="mini-specs">
             <div>
-              <dt>Shift Kerja</dt>
-              <dd id="next-duration">-</dd>
+              <dt>Shift kerja</dt>
+              <dd id="next-duration" class="mono">-</dd>
             </div>
             <div>
               <dt>Strength</dt>
@@ -124,80 +167,80 @@
           </dl>
         </article>
 
-        <article class="card">
+        <article class="card telemetry-card stagger-item">
           <div class="card-head">
             <div>
-              <h3>Progress Minggu Ini</h3>
+              <h3>Volume minggu ini</h3>
               <p id="week-target-mode" class="subtitle"></p>
             </div>
-            <span id="week-pct" class="stat-pill">0%</span>
+            <span id="week-pct" class="mono-pct">0%</span>
           </div>
           <div class="big-metric">
-            <span id="week-km">0</span>
-            <span class="unit">/ <span id="week-target-km">25</span> km</span>
+            <span id="week-km" class="mono">0</span>
+            <span class="unit mono">/ <span id="week-target-km">18</span> km</span>
           </div>
           <div class="progress-track" aria-label="Progress jarak mingguan">
-            <div id="week-progress-fill" class="progress-fill" style="width: 0%"></div>
+            <div id="week-progress-fill" class="progress-fill" style="transform: scaleX(0)"></div>
           </div>
           <p id="load-note" class="muted small-note"></p>
           <div id="daily-bars" class="daily-bars" aria-label="Jarak lari harian Senin sampai Minggu"></div>
         </article>
       </div>
 
-      <div class="stats-row">
+      <div class="stats-row stagger-item">
         <article class="card stat-card">
-          <span class="stat-label">Sesi Minggu Ini</span>
-          <strong id="stat-sessions" class="stat-value">0 / 5</strong>
+          <span class="stat-label">Sesi minggu ini</span>
+          <strong id="stat-sessions" class="stat-value mono">0 / 4</strong>
         </article>
         <article class="card stat-card">
-          <span class="stat-label">Elevasi Minggu Ini</span>
-          <strong id="stat-elev" class="stat-value">0 m</strong>
+          <span class="stat-label">Elevasi D+ minggu ini</span>
+          <strong id="stat-elev" class="stat-value mono">0 / 200 m</strong>
         </article>
         <article class="card stat-card">
-          <span class="stat-label">Rata-rata Pace / HR</span>
-          <strong id="stat-pace" class="stat-value">-</strong>
-          <span id="stat-hr" class="subtitle">-</span>
+          <span class="stat-label">Rata-rata pace &amp; HR</span>
+          <strong id="stat-pace" class="stat-value mono">-</strong>
+          <span id="stat-hr" class="subtitle mono">-</span>
         </article>
         <article class="card stat-card">
-          <span class="stat-label">Menuju Race (5 Jun '27)</span>
-          <strong id="stat-race" class="stat-value">-</strong>
-          <span id="stat-ytd" class="subtitle">-</span>
+          <span class="stat-label">Menuju race 5 Jun '27</span>
+          <strong id="stat-race" class="stat-value mono">-</strong>
+          <span id="stat-ytd" class="subtitle mono">-</span>
         </article>
       </div>
 
-      <article class="card" id="zepp-recovery-card">
+      <article class="card stagger-item" id="zepp-recovery-card">
         <div class="card-head">
           <div>
-            <h3>Pemulihan &amp; Tidur (Zepp / Amazfit)</h3>
-            <p id="zepp-subtitle" class="subtitle">Memuat data pemulihan...</p>
+            <h3>Pemulihan &amp; tidur (Zepp)</h3>
+            <p id="zepp-subtitle" class="subtitle">Memuat metrik pemulihan</p>
           </div>
-          <span id="zepp-status-badge" class="chip">-</span>
+          <span id="zepp-status-badge" class="mono-meta">-</span>
         </div>
-        <div id="zepp-metrics-grid" class="stats-row">
+        <div id="zepp-metrics-grid" class="stats-row recovery-grid">
           <div class="detail-box">
-            <span>Tidur Terakhir</span>
-            <strong id="zepp-sleep">-</strong>
+            <span>Tidur terakhir</span>
+            <strong id="zepp-sleep" class="mono">-</strong>
           </div>
           <div class="detail-box">
             <span>Readiness</span>
-            <strong id="zepp-readiness">-</strong>
+            <strong id="zepp-readiness" class="mono">-</strong>
           </div>
           <div class="detail-box">
             <span>HRV / Resting HR</span>
-            <strong id="zepp-hrv">-</strong>
+            <strong id="zepp-hrv" class="mono">-</strong>
           </div>
           <div class="detail-box">
             <span>Body Charge / Stress</span>
-            <strong id="zepp-body">-</strong>
+            <strong id="zepp-body" class="mono">-</strong>
           </div>
         </div>
         <p id="zepp-note" class="muted small-note hidden"></p>
       </article>
 
-      <article class="card">
+      <article class="card stagger-item">
         <div class="card-head schedule-card-head">
           <div>
-            <h3 id="schedule-week-title">Jadwal Latihan</h3>
+            <h3 id="schedule-week-title">Jadwal latihan</h3>
             <p id="schedule-week-sub" class="subtitle"></p>
           </div>
           <div class="schedule-toolbar">
@@ -208,7 +251,7 @@
             <select id="week-selector" aria-label="Pilih minggu program"></select>
             <div id="cal-controls" class="cal-controls hidden">
               <button id="cal-prev-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Bulan sebelumnya">&lsaquo;</button>
-              <span id="cal-month-label" class="cal-month-label">-</span>
+              <span id="cal-month-label" class="cal-month-label mono">-</span>
               <button id="cal-next-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Bulan berikutnya">&rsaquo;</button>
             </div>
           </div>
@@ -217,50 +260,55 @@
         <div id="schedule-calendar" class="schedule-calendar hidden"></div>
       </article>
 
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h3>Roadmap Target (Short / Mid / Long-Term)</h3>
-            <p class="subtitle">Otomatis melacak best pace dari Strava &amp; dibaca oleh AI Coach</p>
+      <div class="grid-lower stagger-item">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h3>Roadmap target</h3>
+              <p class="subtitle">Short, mid, dan long-term terhubung ke Strava</p>
+            </div>
+            <button class="btn-link" type="button" data-jump="plan">Kelola</button>
           </div>
-          <button class="btn-link" type="button" data-jump="plan">Kelola</button>
-        </div>
-        <div id="coach-goals-list" class="goals-list"></div>
-      </article>
+          <div id="coach-goals-list" class="goals-list"></div>
+        </article>
 
-      <article class="card">
-        <div class="card-head">
-          <h3>Aktivitas Terakhir</h3>
-          <button class="btn-link" type="button" data-jump="activities">Lihat semua</button>
-        </div>
-        <div id="coach-recent-list" class="activity-list"></div>
-      </article>
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h3>Aktivitas terakhir</h3>
+              <p class="subtitle">Rekaman terbaru dari Strava</p>
+            </div>
+            <button class="btn-link" type="button" data-jump="activities">Lihat semua</button>
+          </div>
+          <div id="coach-recent-list" class="activity-list"></div>
+        </article>
+      </div>
     </section>
 
     <!-- TAB: AI COACH -->
     <section id="tab-ai" class="tab-panel">
       <article id="ai-setup-alert" class="card setup-card hidden">
-        <span class="badge badge-warn">GEMINI_API_KEY Belum Diisi</span>
+        <span class="tag tag-warn">GEMINI_API_KEY belum diisi</span>
         <p class="muted">
-          Tambahkan <code>GEMINI_API_KEY=...</code> di file <code>.env</code> VPS lalu jalankan <code>pm2 restart personal-trainer --update-env</code> agar AI Coach aktif.
+          Tambahkan <code>GEMINI_API_KEY</code> di file <code>.env</code> server lalu restart PM2 agar AI Coach aktif.
         </p>
       </article>
 
-      <article class="card highlight-card">
+      <article class="card brief-card">
         <div class="card-head schedule-card-head">
           <div>
-            <h3>Sesuaikan Jadwal Minggu Ini Otomatis</h3>
-            <p class="subtitle">AI membaca data Strava + Zepp + aturan shift 2-2-2 lalu memperbarui sisa jadwal minggu ini.</p>
+            <h3>Adaptasi jadwal minggu ini</h3>
+            <p class="subtitle">Mempertimbangkan data Strava, pemulihan Zepp, target, dan aturan shift 2-2-2</p>
           </div>
           <select id="ai-model-select" aria-label="Pilih model AI Coach"></select>
         </div>
         <form id="ai-adapt-form" class="form-stack">
           <label>
-            <span>Kondisi / Catatan Anda Saat Ini</span>
+            <span>Kondisi atau catatan Anda saat ini</span>
             <input id="ai-adapt-note" type="text" placeholder="Contoh: Kurang tidur habis shift malam, atau kemarin skip lari" maxlength="240" />
           </label>
-          <div class="form-actions" style="flex-wrap: wrap;">
-            <button id="ai-adapt-btn" class="btn btn-primary" type="submit">Sesuaikan Jadwal dengan AI</button>
+          <div class="form-actions">
+            <button id="ai-adapt-btn" class="btn btn-primary" type="submit">Sesuaikan jadwal</button>
             <span id="ai-adapt-status" class="muted small-note hidden"></span>
           </div>
         </form>
@@ -268,17 +316,20 @@
 
       <article class="card">
         <div class="card-head">
-          <h3>Chat AI Coach</h3>
-          <button id="ai-clear-btn" class="btn-link" type="button">Hapus Riwayat</button>
+          <div>
+            <h3>Diskusi dengan coach</h3>
+            <p class="subtitle">Riwayat tersimpan otomatis di server</p>
+          </div>
+          <button id="ai-clear-btn" class="btn-link" type="button">Hapus riwayat</button>
         </div>
-        <div class="filter-bar" style="margin-bottom: 10px;">
+        <div class="filter-bar prompt-bar">
           <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Evaluasi 3 aktivitas lari Strava terakhir saya (pace, HR, dan beban) lalu beri saran singkat.">Evaluasi lari terakhir</button>
-          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apa strategi tidur, makan, dan hidrasi terbaik untuk jadwal shift kerja saya minggu ini?">Tips shift &amp; tidur</button>
-          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apakah saya siap untuk Long Run minggu ini? Apa yang harus diperhatikan?">Cek kesiapan Long Run</button>
+          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apa strategi tidur, makan, dan hidrasi terbaik untuk jadwal shift kerja saya minggu ini?">Strategi shift &amp; tidur</button>
+          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apakah saya siap untuk Long Run minggu ini berdasarkan data pemulihan Zepp dan Strava?">Cek kesiapan Long Run</button>
         </div>
         <div id="ai-chat-thread" class="chat-thread"></div>
         <form id="ai-chat-form" class="chat-input-row">
-          <input id="ai-chat-input" type="text" placeholder="Tanya AI Coach tentang latihan, HR, shift, atau pemulihan..." maxlength="600" required />
+          <input id="ai-chat-input" type="text" placeholder="Tanyakan tentang latihan, HR, shift, atau pemulihan" maxlength="600" required />
           <button id="ai-chat-send" class="btn btn-primary" type="submit">Kirim</button>
         </form>
       </article>
@@ -287,11 +338,11 @@
     <!-- TAB: ACTIVITIES -->
     <section id="tab-activities" class="tab-panel">
       <div class="filter-bar" role="group" aria-label="Filter tipe aktivitas">
-        <button class="filter-chip active" data-type="ALL">Semua</button>
-        <button class="filter-chip" data-type="Run">Run</button>
-        <button class="filter-chip" data-type="TrailRun">Trail</button>
-        <button class="filter-chip" data-type="Swim">Swim</button>
-        <button class="filter-chip" data-type="Workout">Workout</button>
+        <button class="filter-chip active" data-type="ALL" type="button">Semua</button>
+        <button class="filter-chip" data-type="Run" type="button">Run</button>
+        <button class="filter-chip" data-type="TrailRun" type="button">Trail</button>
+        <button class="filter-chip" data-type="Swim" type="button">Swim</button>
+        <button class="filter-chip" data-type="Workout" type="button">Workout</button>
       </div>
       <div id="activities-list" class="activity-list card"></div>
     </section>
@@ -300,34 +351,34 @@
     <section id="tab-plan" class="tab-panel">
       <div class="grid-two">
         <article class="card">
-          <h3>Target Latihan Mingguan</h3>
+          <h3>Target latihan mingguan</h3>
           <form id="plan-form" class="form-stack">
-            <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
-              <input id="plan-auto-progress" type="checkbox" checked style="min-height: auto; width: 18px; height: 18px;" />
+            <label class="checkbox-row">
+              <input id="plan-auto-progress" type="checkbox" checked />
               <span>Ikuti target otomatis fase W1–W26 (Program 26 Minggu)</span>
             </label>
             <p id="plan-auto-hint" class="muted small-note"></p>
             <label>
-              <span>Fokus / Goal</span>
+              <span>Fokus utama</span>
               <input id="plan-goal" type="text" maxlength="80" required />
             </label>
             <div class="form-row">
               <label>
-                <span>Target Jarak (km/minggu)</span>
+                <span>Target jarak (km)</span>
                 <input id="plan-km" type="number" min="1" max="300" step="1" required />
               </label>
               <label>
-                <span>Target Elevasi D+ (m)</span>
+                <span>Target elevasi D+ (m)</span>
                 <input id="plan-elev" type="number" min="0" max="15000" step="50" required />
               </label>
             </div>
             <div class="form-row">
               <label>
-                <span>Target Sesi / minggu</span>
+                <span>Target sesi / minggu</span>
                 <input id="plan-sessions" type="number" min="1" max="14" step="1" required />
               </label>
               <label>
-                <span>Hari Long Run Pilihan</span>
+                <span>Hari Long Run pilihan</span>
                 <select id="plan-day">
                   <option value="Sesuai Shift OFF">Sesuai Shift OFF</option>
                   <option value="Sabtu">Sabtu</option>
@@ -337,38 +388,38 @@
               </label>
             </div>
             <div class="form-actions">
-              <button class="btn btn-primary" type="submit">Simpan Target</button>
-              <span id="plan-saved-msg" class="saved-msg hidden">Tersimpan!</span>
+              <button class="btn btn-primary" type="submit">Simpan target</button>
+              <span id="plan-saved-msg" class="saved-msg hidden">Tersimpan</span>
             </div>
           </form>
         </article>
 
         <article class="card">
-          <h3>Akses Smartphone &amp; Koneksi Strava</h3>
-          <p class="muted">
-            Buka alamat berikut dari browser HP Anda (pastikan HP dan PC berada di jaringan Wi-Fi yang sama), lalu pilih <strong>Add to Home Screen</strong> untuk menginstal sebagai aplikasi:
+          <h3>Koneksi Strava &amp; perangkat</h3>
+          <p class="muted small-note">
+            Tambahkan halaman ini ke <strong>Home Screen</strong> dari browser HP untuk akses cepat seperti aplikasi native.
           </p>
-          <ul id="lan-urls-list" class="lan-list"></ul>
+          <ul id="lan-urls-list" class="lan-list mono"></ul>
           <hr class="divider" />
           <div id="connection-box" class="connection-box"></div>
         </article>
 
-        <article class="card" style="grid-column: 1 / -1;">
+        <article class="card card-full">
           <div class="card-head">
             <div>
-              <h3>Roadmap Target Short-Term &amp; Long-Term</h3>
-              <p class="subtitle">Atur target kecepatan 5K/10K, checkpoint, dan A-Goal race Anda. Otomatis dipantau dari Strava &amp; menjadi acuan AI Coach.</p>
+              <h3>Roadmap target short-term &amp; long-term</h3>
+              <p class="subtitle">Atur target kecepatan 5K/10K, checkpoint, dan A-Goal race Anda</p>
             </div>
-            <button id="reset-goals-btn" class="btn btn-ghost btn-sm" type="button">Reset Default</button>
+            <button id="reset-goals-btn" class="btn btn-ghost btn-sm" type="button">Reset default</button>
           </div>
-          <div id="plan-goals-list" class="goals-list" style="margin-bottom: 16px;"></div>
+          <div id="plan-goals-list" class="goals-list"></div>
           <hr class="divider" />
-          <h4 style="margin: 0 0 8px; font-size: 14px;">Tambah Target Baru</h4>
+          <h4 class="sub-heading">Tambah target baru</h4>
           <form id="add-goal-form" class="form-stack">
             <div class="form-row">
               <label>
-                <span>Nama Target</span>
-                <input id="goal-title-input" type="text" placeholder="Contoh: 5 km Pace 5:00/km" maxlength="100" required />
+                <span>Nama target</span>
+                <input id="goal-title-input" type="text" placeholder="Contoh: 5 km pace 5:00/km" maxlength="100" required />
               </label>
               <label>
                 <span>Kategori</span>
@@ -381,55 +432,55 @@
             </div>
             <div class="form-row">
               <label>
-                <span>Target Tanggal (opsional)</span>
+                <span>Target tanggal (opsional)</span>
                 <input id="goal-date-input" type="date" />
               </label>
               <label>
-                <span>Target Jarak km (opsional)</span>
+                <span>Target jarak km (opsional)</span>
                 <input id="goal-dist-input" type="number" min="0" max="300" step="0.5" placeholder="Contoh: 5 atau 10" />
               </label>
             </div>
             <div class="form-row">
               <label>
-                <span>Target Pace /km (opsional)</span>
+                <span>Target pace /km (opsional)</span>
                 <input id="goal-pace-input" type="text" placeholder="Contoh: 5:00 atau 4:30" maxlength="10" />
               </label>
               <label>
-                <span>Catatan Singkat</span>
+                <span>Catatan singkat</span>
                 <input id="goal-notes-input" type="text" placeholder="Contoh: Tes saat minggu deload W12" maxlength="200" />
               </label>
             </div>
             <div class="form-actions">
-              <button class="btn btn-primary" type="submit">Tambah Target</button>
+              <button class="btn btn-primary" type="submit">Tambah target</button>
               <span id="goal-form-msg" class="saved-msg hidden"></span>
             </div>
           </form>
         </article>
 
         <article class="card">
-          <h3>Upload Training Plan (CSV / JSON)</h3>
+          <h3>Upload training plan (CSV / JSON)</h3>
           <p class="muted small-note">
-            Ekspor tab Google Sheets Anda sebagai <strong>.csv</strong> (format kolom Training Plan) atau <strong>.json</strong>, lalu unggah di sini untuk memperbarui jadwal.
+            Unduh template CSV, ubah di Excel atau Google Sheets, lalu unggah kembali untuk memperbarui jadwal.
           </p>
           <form id="upload-plan-form" class="form-stack">
             <label>
-              <span>File Jadwal (.csv atau .json)</span>
+              <span>File jadwal (.csv atau .json)</span>
               <input id="plan-file-input" type="file" accept=".csv,.json,text/csv,application/json" required />
             </label>
             <div class="form-row">
               <label>
-                <span>Nama Event / Race (opsional)</span>
+                <span>Nama event (opsional)</span>
                 <input id="upload-race-name" type="text" placeholder="Ultra Trail 57 km" maxlength="80" />
               </label>
               <label>
-                <span>Tanggal Race (opsional)</span>
+                <span>Tanggal race (opsional)</span>
                 <input id="upload-race-date" type="date" />
               </label>
             </div>
-            <div class="form-actions" style="flex-wrap: wrap;">
-              <button class="btn btn-primary" type="submit">Upload Plan</button>
-              <a class="btn btn-secondary" href="/api/schedule/template.csv" download="training-plan-template.csv">Download Template CSV</a>
-              <button id="reset-schedule-btn" class="btn btn-ghost" type="button">Reset Bawaan</button>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Upload plan</button>
+              <a class="btn btn-secondary" href="/api/schedule/template.csv" download="training-plan-template.csv">Template CSV</a>
+              <button id="reset-schedule-btn" class="btn btn-ghost" type="button">Reset bawaan</button>
             </div>
             <p id="upload-status-msg" class="muted small-note hidden"></p>
           </form>
@@ -437,39 +488,39 @@
 
         <article class="card">
           <div class="card-head">
-            <h3>Notifikasi Harian</h3>
-            <span id="notif-state-badge" class="badge badge-warn">Nonaktif</span>
+            <h3>Notifikasi harian</h3>
+            <span id="notif-state-badge" class="tag tag-warn">Nonaktif</span>
           </div>
           <p class="muted small-note">
-            Terima pengingat jadwal latihan &amp; aturan shift setiap hari (WIB). Untuk pengiriman otomatis saat HP/browser ditutup, aktifkan pengingat <strong>Telegram</strong>.
+            Kirim pengingat jadwal &amp; aturan shift setiap hari (WIB). Aktifkan Telegram untuk pengiriman otomatis saat browser ditutup.
           </p>
           <form id="notif-form" class="form-stack">
             <div class="form-row">
               <label>
-                <span>Jam Pengingat (WIB)</span>
+                <span>Jam pengingat (WIB)</span>
                 <input id="notif-time" type="time" value="04:15" required />
               </label>
               <label>
-                <span>Notifikasi Browser / PWA</span>
-                <button id="browser-notif-btn" class="btn btn-secondary" type="button">Aktifkan di Browser</button>
+                <span>Notifikasi browser</span>
+                <button id="browser-notif-btn" class="btn btn-secondary" type="button">Aktifkan di browser</button>
               </label>
             </div>
-            <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
-              <input id="notif-tg-enabled" type="checkbox" style="min-height: auto; width: 18px; height: 18px;" />
-              <span>Aktifkan Pengingat Harian via Telegram</span>
+            <label class="checkbox-row">
+              <input id="notif-tg-enabled" type="checkbox" />
+              <span>Aktifkan pengingat harian via Telegram</span>
             </label>
             <label>
-              <span>Telegram Bot Token (dari @BotFather)</span>
+              <span>Telegram Bot Token</span>
               <input id="notif-tg-token" type="password" placeholder="Kosongkan jika tidak mengubah token" autocomplete="off" />
             </label>
             <label>
               <span>Telegram Chat ID</span>
               <input id="notif-tg-chatid" type="text" placeholder="Contoh: 123456789" />
             </label>
-            <div class="form-actions" style="flex-wrap: wrap;">
-              <button class="btn btn-primary" type="submit">Simpan Notifikasi</button>
-              <button id="test-notif-btn" class="btn btn-secondary" type="button">Test Kirim</button>
-              <button id="disable-all-notif-btn" class="btn btn-ghost" type="button">Matikan Semua</button>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan</button>
+              <button id="test-notif-btn" class="btn btn-secondary" type="button">Test kirim</button>
+              <button id="disable-all-notif-btn" class="btn btn-ghost" type="button">Matikan semua</button>
               <span id="notif-status-msg" class="saved-msg hidden"></span>
             </div>
           </form>
@@ -480,23 +531,35 @@
 
   <!-- MOBILE BOTTOM NAV -->
   <nav id="app-mobile-nav" class="mobile-nav" aria-label="Navigasi mobile">
-    <button class="mobile-nav-btn active" data-tab="coach">Coach</button>
-    <button class="mobile-nav-btn" data-tab="ai">AI Coach</button>
-    <button class="mobile-nav-btn" data-tab="activities">Aktivitas</button>
-    <button class="mobile-nav-btn" data-tab="plan">Target</button>
+    <button class="mobile-nav-btn active" data-tab="coach" type="button">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+      <span>Coach</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="ai" type="button">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span>AI</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="activities" type="button">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+      <span>Aktivitas</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="plan" type="button">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+      <span>Target</span>
+    </button>
   </nav>
 
-  <!-- ACTIVITY DETAIL MODAL -->
+  <!-- DETAIL MODAL -->
   <div id="detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-backdrop" id="modal-close-bg"></div>
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <span id="modal-type" class="badge badge-accent">Run</span>
-          <h3 id="modal-title">Detail Aktivitas</h3>
+          <span id="modal-type" class="tag tag-accent">Run</span>
+          <h3 id="modal-title">Detail</h3>
           <p id="modal-date" class="subtitle"></p>
         </div>
-        <button id="modal-close-btn" class="btn btn-ghost" type="button">Tutup</button>
+        <button id="modal-close-btn" class="btn btn-ghost btn-sm" type="button">Tutup</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
     </div>

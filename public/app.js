@@ -53,6 +53,38 @@ function formatDate(isoStr) {
   });
 }
 
+const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function animateMetricNumber(el, targetValue, formatter, duration = 420) {
+  if (!el) return;
+  const end = Number(targetValue) || 0;
+  if (REDUCED_MOTION) {
+    el.textContent = formatter(end);
+    return;
+  }
+  const start = Number(el.dataset.animVal || 0);
+  el.dataset.animVal = String(end);
+  const startTime = performance.now();
+  function tick(now) {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const current = start + (end - start) * eased;
+    el.textContent = formatter(current);
+    if (t < 1) requestAnimationFrame(tick);
+    else el.textContent = formatter(end);
+  }
+  requestAnimationFrame(tick);
+}
+
+function openModalAnimated() {
+  const modal = document.getElementById("detail-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    modal.classList.add("is-open");
+  });
+}
+
 function switchTab(tabName) {
   state.activeTab = tabName;
   document.querySelectorAll(".tab-panel").forEach((el) => {
@@ -61,6 +93,7 @@ function switchTab(tabName) {
   document.querySelectorAll(".nav-btn, .mobile-nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
+  window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? "auto" : "smooth" });
 }
 
 function renderDailyBars(dailyKm) {
@@ -71,7 +104,7 @@ function renderDailyBars(dailyKm) {
       const pct = km > 0 ? Math.max(14, Math.round((km / maxKm) * 100)) : 8;
       return `
         <div class="day-col" title="${DAY_LABELS[idx]}: ${km.toFixed(1)} km">
-          <div class="day-bar ${km === 0 ? "empty" : ""}" style="height: ${pct}%"></div>
+          <div class="day-bar ${km === 0 ? "empty" : ""}" style="height: ${pct}%; animation-delay: ${idx * 40}ms"></div>
           <span class="day-label">${DAY_LABELS[idx]}</span>
         </div>
       `;
@@ -130,17 +163,19 @@ function renderDashboard(data) {
       ? "Aktivitas terakhir: hari ini"
       : `Aktivitas terakhir: ${days} hari lalu`;
 
-  // Weekly progress
-  document.getElementById("week-km").textContent = coaching.weekly.distanceKm.toFixed(1);
+  // Weekly progress (GPU-smooth scaleX + number tween)
+  animateMetricNumber(document.getElementById("week-km"), coaching.weekly.distanceKm, (v) => v.toFixed(1));
   document.getElementById("week-target-km").textContent = coaching.weekly.targetKm;
-  document.getElementById("week-pct").textContent = `${coaching.weekly.progressPct}%`;
+  animateMetricNumber(document.getElementById("week-pct"), coaching.weekly.progressPct, (v) => `${Math.round(v)}%`);
   const modeEl = document.getElementById("week-target-mode");
   if (modeEl) {
     modeEl.textContent = coaching.weekly.autoProgress
       ? `Target otomatis ${coaching.weekly.targetWeek} · ${coaching.weekly.targetPhase}`
       : "Target manual (override)";
   }
-  document.getElementById("week-progress-fill").style.width = `${coaching.weekly.progressPct}%`;
+  const fillEl = document.getElementById("week-progress-fill");
+  const scaleRatio = Math.min(1, Math.max(0, (coaching.weekly.progressPct || 0) / 100));
+  fillEl.style.transform = `scaleX(${scaleRatio})`;
   document.getElementById("load-note").textContent = coaching.loadNote;
   renderDailyBars(coaching.weekly.dailyRunKm);
 
@@ -500,7 +535,7 @@ async function openScheduleDayModal(dateStr) {
       )
       .join("") + notesHtml;
 
-  document.getElementById("detail-modal").classList.remove("hidden");
+  openModalAnimated();
 }
 
 async function setScheduleView(view) {
@@ -579,11 +614,18 @@ function openActivityModal(activityId) {
     )
     .join("");
 
-  document.getElementById("detail-modal").classList.remove("hidden");
+  openModalAnimated();
 }
 
 function closeActivityModal() {
-  document.getElementById("detail-modal").classList.add("hidden");
+  const modal = document.getElementById("detail-modal");
+  if (!modal) return;
+  modal.classList.remove("is-open");
+  setTimeout(() => {
+    if (!modal.classList.contains("is-open")) {
+      modal.classList.add("hidden");
+    }
+  }, REDUCED_MOTION ? 0 : 220);
 }
 
 function renderConnectionSection(status) {
@@ -901,8 +943,19 @@ document.getElementById("modal-close-btn").addEventListener("click", closeActivi
 document.getElementById("modal-close-bg").addEventListener("click", closeActivityModal);
 
 document.getElementById("refresh-btn").addEventListener("click", async () => {
-  await loadDashboard(true);
-  await loadZeppRecovery(true);
+  const btn = document.getElementById("refresh-btn");
+  btn.classList.add("is-syncing");
+  btn.disabled = true;
+  try {
+    await Promise.all([loadDashboard(true), loadZeppRecovery(true)]);
+  } finally {
+    btn.classList.remove("is-syncing");
+    btn.disabled = false;
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeActivityModal();
 });
 
 document.getElementById("demo-btn").addEventListener("click", async () => {
