@@ -21,7 +21,7 @@ const CLIENT_ID = process.env.STRAVA_CLIENT_ID || "";
 const CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET || "";
 const BASE_URL = (process.env.BASE_URL || "").replace(/\/+$/, "");
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
