@@ -993,6 +993,77 @@ select {
   }
 }
 
+.goals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.goal-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--bg);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.goal-card.is-achieved {
+  border-color: #b7e1c7;
+  background: var(--ok-soft);
+}
+
+.goal-main {
+  flex: 1;
+  min-width: 220px;
+}
+
+.goal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.goal-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.goal-progress-line {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.horizon-short {
+  background: #e8f1ff;
+  color: #1d4ed8;
+}
+
+.horizon-mid {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.horizon-long {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 @media (min-width: 768px) {
   body {
     padding-bottom: 24px;

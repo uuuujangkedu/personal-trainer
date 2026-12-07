@@ -160,6 +160,8 @@ function renderDashboard(data) {
     renderWeekSchedule(coaching.schedule.weekDays, coaching.schedule.currentWeek);
   }
 
+  renderGoalsLists(coaching.goals || []);
+
   // Recent 5 activities on Coach tab
   const coachList = document.getElementById("coach-recent-list");
   coachList.innerHTML = activities.length
@@ -190,6 +192,85 @@ function syncPlanAutoInputs(autoChecked, weekly) {
     hintEl.textContent = autoChecked && weekly
       ? `Aktif otomatis mengikuti ${weekly.targetWeek} (${weekly.targetPhase}): ${weekly.targetKm} km · D+ ${weekly.targetElevM} m · ${weekly.targetSessions} sesi. Hilangkan centang untuk override manual.`
       : "Mode manual aktif: angka di bawah akan dipakai menggantikan target otomatis W1–W26.";
+  }
+}
+
+function formatGapPace(gapSec) {
+  if (gapSec === null || gapSec === undefined) return "";
+  const abs = Math.abs(Math.round(gapSec));
+  const m = Math.floor(abs / 60);
+  const s = abs % 60;
+  const formatted = `${m}:${String(s).padStart(2, "0")}`;
+  return gapSec <= 0 ? `lebih cepat ${formatted}/km` : `selisih +${formatted}/km lagi`;
+}
+
+function renderGoalItem(g, editable = false) {
+  const horizonMap = {
+    short: ["Short-Term", "horizon-short"],
+    mid: ["Mid-Term", "horizon-mid"],
+    long: ["Long-Term", "horizon-long"],
+  };
+  const [hLabel, hClass] = horizonMap[g.horizon] || horizonMap.short;
+  const targetParts = [];
+  if (g.targetDistanceKm) targetParts.push(`${g.targetDistanceKm} km`);
+  if (g.targetPaceSec) targetParts.push(`Target ${formatPaceFromSec(g.targetPaceSec)}`);
+  if (g.targetDate) targetParts.push(`Target ${g.targetDate}`);
+
+  let progressText = "";
+  if (g.achieved) {
+    progressText = g.bestPaceSec
+      ? `✓ Tercapai! Best Strava: ${formatPaceFromSec(g.bestPaceSec)} (${g.bestActivityDate || ""})`
+      : "✓ Ditandai selesai";
+  } else if (g.targetDistanceKm && g.targetPaceSec) {
+    progressText = g.bestPaceSec
+      ? `Best Strava (${g.targetDistanceKm} km): ${formatPaceFromSec(g.bestPaceSec)} • ${formatGapPace(g.gapSec)}`
+      : `Belum ada lari ≥ ${g.targetDistanceKm} km di 30 aktivitas terakhir`;
+  } else if (g.targetDistanceKm) {
+    progressText = `Target jarak ${g.targetDistanceKm} km`;
+  }
+
+  const actionHtml = editable
+    ? `
+      <div class="goal-actions">
+        <button class="btn btn-secondary btn-sm" type="button" data-goal-toggle="${escapeHtml(g.id)}">${
+          g.manualDone ? "Batal" : "Tandai ✓"
+        }</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-goal-delete="${escapeHtml(g.id)}">Hapus</button>
+      </div>
+    `
+    : g.achieved
+    ? `<span class="badge badge-ok">✓ Tercapai</span>`
+    : `<span class="chip">Berjalan</span>`;
+
+  return `
+    <div class="goal-card ${g.achieved ? "is-achieved" : ""}">
+      <div class="goal-main">
+        <div class="goal-head">
+          <span class="badge ${hClass}">${hLabel}</span>
+          ${targetParts.length ? `<span class="subtitle">${escapeHtml(targetParts.join(" · "))}</span>` : ""}
+        </div>
+        <div class="goal-title">${escapeHtml(g.title)}</div>
+        ${progressText ? `<div class="goal-progress-line">${escapeHtml(progressText)}</div>` : ""}
+        ${g.notes ? `<div class="schedule-note">${escapeHtml(g.notes)}</div>` : ""}
+      </div>
+      ${actionHtml}
+    </div>
+  `;
+}
+
+function renderGoalsLists(goals) {
+  const coachEl = document.getElementById("coach-goals-list");
+  const planEl = document.getElementById("plan-goals-list");
+  const isOwner = Boolean(state.status?.authenticated);
+  if (coachEl) {
+    coachEl.innerHTML = goals.length
+      ? goals.map((g) => renderGoalItem(g, false)).join("")
+      : `<p class="muted">Belum ada target. Tambahkan di tab Target &amp; Setup.</p>`;
+  }
+  if (planEl) {
+    planEl.innerHTML = goals.length
+      ? goals.map((g) => renderGoalItem(g, isOwner)).join("")
+      : `<p class="muted">Belum ada target tersimpan.</p>`;
   }
 }
 
@@ -773,6 +854,24 @@ document.addEventListener("click", (e) => {
   const schedRow = e.target.closest("[data-schedule-date]");
   if (schedRow) {
     openScheduleDayModal(schedRow.dataset.scheduleDate);
+    return;
+  }
+  const toggleGoal = e.target.closest("[data-goal-toggle]");
+  if (toggleGoal) {
+    fetch("/api/goals/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: toggleGoal.dataset.goalToggle }),
+    }).then(() => loadDashboard(true));
+    return;
+  }
+  const delGoal = e.target.closest("[data-goal-delete]");
+  if (delGoal) {
+    fetch("/api/goals/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: delGoal.dataset.goalDelete }),
+    }).then(() => loadDashboard(true));
   }
 });
 
@@ -876,6 +975,39 @@ document.getElementById("week-selector").addEventListener("change", async (e) =>
 
 document.getElementById("plan-auto-progress").addEventListener("change", (e) => {
   syncPlanAutoInputs(e.target.checked, state.dashboard?.coaching?.weekly);
+});
+
+document.getElementById("add-goal-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msgEl = document.getElementById("goal-form-msg");
+  const payload = {
+    title: document.getElementById("goal-title-input").value.trim(),
+    horizon: document.getElementById("goal-horizon-input").value,
+    targetDate: document.getElementById("goal-date-input").value,
+    targetDistanceKm: document.getElementById("goal-dist-input").value,
+    targetPace: document.getElementById("goal-pace-input").value.trim(),
+    notes: document.getElementById("goal-notes-input").value.trim(),
+  };
+  const res = await fetch("/api/goals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  msgEl.classList.remove("hidden");
+  if (res.ok) {
+    e.target.reset();
+    msgEl.textContent = "Target ditambahkan!";
+    await loadDashboard(true);
+  } else {
+    const err = await res.json().catch(() => ({}));
+    msgEl.textContent = err.error || "Gagal menambah target";
+  }
+  setTimeout(() => msgEl.classList.add("hidden"), 2500);
+});
+
+document.getElementById("reset-goals-btn").addEventListener("click", async () => {
+  await fetch("/api/goals/reset", { method: "POST" });
+  await loadDashboard(true);
 });
 
 document.getElementById("plan-form").addEventListener("submit", async (e) => {

@@ -87,6 +87,9 @@ async function run() {
     assert.strictEqual(demoJson.coaching.weekly.autoProgress, true);
     assert.strictEqual(demoJson.coaching.weekly.targetKm, 18);
     assert.strictEqual(demoJson.coaching.weekly.targetElevM, 200);
+    assert.ok(Array.isArray(demoJson.coaching.goals) && demoJson.coaching.goals.length >= 5);
+    const goal5k = demoJson.coaching.goals.find((g) => g.id === "g-5k-p5");
+    assert.ok(goal5k && typeof goal5k.bestPaceSec === "number", "5K goal should auto-track bestPaceSec from runs");
     assert.ok(demoJson.coaching.schedule && demoJson.coaching.schedule.weekDays.length === 7);
 
     // Wrong password should fail
@@ -171,6 +174,26 @@ async function run() {
       body: JSON.stringify({ model: "invalid-model-xyz" }),
     });
     assert.strictEqual(badModelRes.status, 400);
+
+    const addGoalRes = await fetch(`${BASE_URL}/api/goals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cookieHeader },
+      body: JSON.stringify({
+        title: "Test 5K Pace 4:50",
+        horizon: "mid",
+        targetDistanceKm: 5,
+        targetPace: "4:50",
+      }),
+    });
+    assert.strictEqual(addGoalRes.status, 200);
+    const addGoalJson = await addGoalRes.json();
+    assert.strictEqual(addGoalJson.goal.targetPaceSec, 290);
+
+    const resetGoalsRes = await fetch(`${BASE_URL}/api/goals/reset`, {
+      method: "POST",
+      headers: cookieHeader,
+    });
+    assert.strictEqual(resetGoalsRes.status, 200);
 
     console.log("Smoke test passed: auth gate, demo mode, owner login, schedule, notifications, coach");
   } finally {

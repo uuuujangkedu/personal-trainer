@@ -15,6 +15,7 @@ const CUSTOM_SCHEDULE_FILE = path.join(DATA_DIR, "schedule.json");
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, "notifications.json");
 const COACH_HISTORY_FILE = path.join(DATA_DIR, "coach-history.json");
 const COACH_SETTINGS_FILE = path.join(DATA_DIR, "coach-settings.json");
+const GOALS_FILE = path.join(DATA_DIR, "goals.json");
 const SCHEDULE_FILE = path.join(ROOT_DIR, "schedule.json");
 
 loadEnv(path.join(ROOT_DIR, ".env"));
@@ -78,6 +79,59 @@ const DEFAULT_NOTIFICATIONS = {
   telegramChatId: "",
   lastSentDate: "",
 };
+
+const DEFAULT_GOALS = [
+  {
+    id: "g-w4-base",
+    title: "5 km Stabil Pace 5:45/km (Kalibrasi Base)",
+    horizon: "short",
+    targetDate: "2027-01-10",
+    targetDistanceKm: 5,
+    targetPaceSec: 345,
+    notes: "Bangun efisiensi aerobik & turunkan HR sebelum blok Build 1.",
+    manualDone: false,
+  },
+  {
+    id: "g-5k-p5",
+    title: "5 km Pace 5:00/km (Sub-25 Menit)",
+    horizon: "mid",
+    targetDate: "2027-02-28",
+    targetDistanceKm: 5,
+    targetPaceSec: 300,
+    notes: "Tes kecepatan di minggu Deload W12 setelah sesi tempo & interval Build 1.",
+    manualDone: false,
+  },
+  {
+    id: "g-10k-p5",
+    title: "10 km Pace 5:00/km (Sub-50 Menit)",
+    horizon: "mid",
+    targetDate: "2027-03-28",
+    targetDistanceKm: 10,
+    targetPaceSec: 300,
+    notes: "Tes opsional di akhir Build 2 (W16) jika pemulihan aman & tidak mengganggu long run.",
+    manualDone: false,
+  },
+  {
+    id: "g-ultra-57k",
+    title: "A-Goal: Finish Kuat Ultra Trail 57 km D+6.405",
+    horizon: "long",
+    targetDate: "2027-06-05",
+    targetDistanceKm: 57,
+    targetPaceSec: null,
+    notes: "Prioritas utama (W26). Fokus daya tahan, tanjakan, fueling, dan manajemen shift.",
+    manualDone: false,
+  },
+  {
+    id: "g-5k-p4",
+    title: "Post-Race: 5 km & 10 km Menuju Pace 4:xx",
+    horizon: "long",
+    targetDate: "2027-10-31",
+    targetDistanceKm: 5,
+    targetPaceSec: 270,
+    notes: "Blok road speed khusus 12-16 minggu setelah pulih penuh dari Ultra Trail 5 Jun.",
+    manualDone: false,
+  },
+];
 
 let dashboardCache = {
   timestamp: 0,
@@ -502,6 +556,79 @@ function getJakartaDateStr(date = new Date()) {
   return getJakartaTimeParts(date).dateStr;
 }
 
+function loadGoals(useDefaultOnly = false) {
+  if (useDefaultOnly) return DEFAULT_GOALS.map((g) => ({ ...g }));
+  const saved = readJson(GOALS_FILE, null);
+  if (Array.isArray(saved) && saved.length > 0) return saved;
+  return DEFAULT_GOALS.map((g) => ({ ...g }));
+}
+
+function parsePaceToSec(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return Math.round(raw);
+  const str = String(raw).trim();
+  const match = str.match(/^(\d{1,2}):(\d{2})$/);
+  if (match) {
+    const mins = Number(match[1]);
+    const secs = Number(match[2]);
+    if (secs < 60 && mins > 0) return mins * 60 + secs;
+  }
+  const asNum = Number(str);
+  if (Number.isFinite(asNum) && asNum > 0) {
+    return asNum < 30 ? Math.round(asNum * 60) : Math.round(asNum);
+  }
+  return null;
+}
+
+function evaluateGoals(goals, activities) {
+  const runs = (activities || []).filter(
+    (a) => /run/i.test(a.sport_type || a.type || "") && a.distance > 0 && a.average_speed > 0
+  );
+
+  return goals.map((g) => {
+    const distKm = Number(g.targetDistanceKm) || 0;
+    const targetPaceSec = g.targetPaceSec ? Number(g.targetPaceSec) : null;
+    let bestPaceSec = null;
+    let bestActivityName = null;
+    let bestActivityDate = null;
+    let maxDistKm = 0;
+
+    for (const r of runs) {
+      const rKm = (r.distance || 0) / 1000;
+      if (rKm > maxDistKm) maxDistKm = rKm;
+      if (distKm > 0 && rKm >= distKm * 0.96) {
+        const paceSec = Math.round(1000 / r.average_speed);
+        if (bestPaceSec === null || paceSec < bestPaceSec) {
+          bestPaceSec = paceSec;
+          bestActivityName = r.name || "Run";
+          bestActivityDate = String(r.start_date_local || r.start_date || "").slice(0, 10);
+        }
+      }
+    }
+
+    let autoAchieved = false;
+    if (distKm > 0 && targetPaceSec) {
+      autoAchieved = bestPaceSec !== null && bestPaceSec <= targetPaceSec;
+    } else if (distKm > 0 && !targetPaceSec) {
+      autoAchieved = bestPaceSec !== null;
+    }
+
+    const achieved = Boolean(g.manualDone || autoAchieved);
+    const gapSec =
+      targetPaceSec && bestPaceSec !== null ? bestPaceSec - targetPaceSec : null;
+
+    return {
+      ...g,
+      achieved,
+      autoAchieved,
+      bestPaceSec,
+      bestActivityName,
+      bestActivityDate,
+      gapSec,
+    };
+  });
+}
+
 function loadSchedule(useBundledOnly = false) {
   const bundled = readJson(SCHEDULE_FILE, {
     raceName: "Ultra Trail 57 km D+6.405",
@@ -692,6 +819,7 @@ async function getCoachContext() {
   }));
 
   const zepp = isZeppConfigured() ? await fetchZeppSummary(false) : null;
+  const goals = evaluateGoals(loadGoals(false), recentActivities);
 
   return {
     todayStr,
@@ -699,6 +827,7 @@ async function getCoachContext() {
     raceName: schedule.raceName,
     raceDate: schedule.raceDate,
     plan,
+    goals,
     todayEntry,
     weekDays,
     recentActivities: compactActivities,
@@ -961,6 +1090,8 @@ function buildCoachingInsights(activities, plan, options = {}) {
     }
   }
 
+  const evaluatedGoals = evaluateGoals(loadGoals(Boolean(options.useBundledSchedule)), activities);
+
   return {
     weekly: {
       distanceKm: thisWeekKm,
@@ -986,6 +1117,7 @@ function buildCoachingInsights(activities, plan, options = {}) {
     },
     nextWorkout,
     loadNote,
+    goals: evaluatedGoals,
     schedule: {
       raceName: schedule.raceName,
       raceDate: schedule.raceDate,
@@ -1305,6 +1437,67 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, plan);
     }
 
+    if (pathname === "/api/goals" && req.method === "GET") {
+      if (!requireOwner(req, res)) return;
+      const acts = dashboardCache.data?.activities || [];
+      return sendJson(res, 200, { goals: evaluateGoals(loadGoals(false), acts) });
+    }
+
+    if (pathname === "/api/goals" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
+      const body = await readBody(req);
+      const title = String(body.title || "").trim().slice(0, 100);
+      if (!title) return sendJson(res, 400, { error: "Nama target wajib diisi." });
+      const horizon = ["short", "mid", "long"].includes(body.horizon) ? body.horizon : "short";
+      const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate || "") ? body.targetDate : "";
+      const targetDistanceKm = body.targetDistanceKm ? Math.max(0, Number(body.targetDistanceKm)) : null;
+      const targetPaceSec = parsePaceToSec(body.targetPace);
+      const notes = String(body.notes || "").trim().slice(0, 200);
+
+      const current = loadGoals(false);
+      const newGoal = {
+        id: `g-${Date.now().toString(36)}`,
+        title,
+        horizon,
+        targetDate,
+        targetDistanceKm: targetDistanceKm || null,
+        targetPaceSec,
+        notes,
+        manualDone: false,
+      };
+      const next = [...current, newGoal];
+      writeJson(GOALS_FILE, next);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, { ok: true, goal: newGoal, goals: next });
+    }
+
+    if (pathname === "/api/goals/toggle" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
+      const body = await readBody(req);
+      const id = String(body.id || "");
+      const next = loadGoals(false).map((g) => (g.id === id ? { ...g, manualDone: !g.manualDone } : g));
+      writeJson(GOALS_FILE, next);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, { ok: true, goals: next });
+    }
+
+    if (pathname === "/api/goals/delete" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
+      const body = await readBody(req);
+      const id = String(body.id || "");
+      const next = loadGoals(false).filter((g) => g.id !== id);
+      writeJson(GOALS_FILE, next);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, { ok: true, goals: next });
+    }
+
+    if (pathname === "/api/goals/reset" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
+      if (fs.existsSync(GOALS_FILE)) fs.unlinkSync(GOALS_FILE);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, { ok: true, goals: DEFAULT_GOALS });
+    }
+
     if (pathname === "/api/schedule" && req.method === "GET") {
       const schedule = isOwnerAuthenticated(req)
         ? loadSchedule()
@@ -1459,6 +1652,7 @@ const server = http.createServer(async (req, res) => {
         "Jawab ringkas, praktis, empatik, dan berbasis data Strava serta aturan kerja shift 2-2-2 (PAGI 08-20, MALAM 20-08, OFF).",
         "Aturan shift penting: H+1 pasca malam = pemulihan ringan/mobilitas; OFF ke-2 = Long Run/Key Day; MALAM 2 = Z1 sangat ringan atau REST.",
         `Konteks hari ini (${ctx.todayStr} WIB), target race: ${ctx.raceName} (${ctx.raceDate}), minggu berjalan: ${ctx.currentWeek}.`,
+        `Target Short/Mid/Long-Term & progres Strava saat ini: ${JSON.stringify(ctx.goals)}`,
         `Jadwal minggu ini: ${JSON.stringify(ctx.weekDays)}`,
         `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
         ctx.zeppRecovery
@@ -1499,6 +1693,7 @@ const server = http.createServer(async (req, res) => {
       const prompt = [
         `Tanggal hari ini (WIB): ${ctx.todayStr}`,
         `Target race: ${ctx.raceName} (${ctx.raceDate})`,
+        `Target Short/Mid/Long-Term (jaga keseimbangan dengan A-Goal ultra trail): ${JSON.stringify(ctx.goals)}`,
         `Catatan/kondisi atlet: ${conditionNote}`,
         `Jadwal minggu ${ctx.currentWeek} saat ini: ${JSON.stringify(ctx.weekDays)}`,
         `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,

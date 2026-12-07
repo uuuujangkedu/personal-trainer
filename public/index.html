@@ -219,6 +219,17 @@
 
       <article class="card">
         <div class="card-head">
+          <div>
+            <h3>Roadmap Target (Short / Mid / Long-Term)</h3>
+            <p class="subtitle">Otomatis melacak best pace dari Strava &amp; dibaca oleh AI Coach</p>
+          </div>
+          <button class="btn-link" type="button" data-jump="plan">Kelola</button>
+        </div>
+        <div id="coach-goals-list" class="goals-list"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
           <h3>Aktivitas Terakhir</h3>
           <button class="btn-link" type="button" data-jump="activities">Lihat semua</button>
         </div>
@@ -340,6 +351,59 @@
           <ul id="lan-urls-list" class="lan-list"></ul>
           <hr class="divider" />
           <div id="connection-box" class="connection-box"></div>
+        </article>
+
+        <article class="card" style="grid-column: 1 / -1;">
+          <div class="card-head">
+            <div>
+              <h3>Roadmap Target Short-Term &amp; Long-Term</h3>
+              <p class="subtitle">Atur target kecepatan 5K/10K, checkpoint, dan A-Goal race Anda. Otomatis dipantau dari Strava &amp; menjadi acuan AI Coach.</p>
+            </div>
+            <button id="reset-goals-btn" class="btn btn-ghost btn-sm" type="button">Reset Default</button>
+          </div>
+          <div id="plan-goals-list" class="goals-list" style="margin-bottom: 16px;"></div>
+          <hr class="divider" />
+          <h4 style="margin: 0 0 8px; font-size: 14px;">Tambah Target Baru</h4>
+          <form id="add-goal-form" class="form-stack">
+            <div class="form-row">
+              <label>
+                <span>Nama Target</span>
+                <input id="goal-title-input" type="text" placeholder="Contoh: 5 km Pace 5:00/km" maxlength="100" required />
+              </label>
+              <label>
+                <span>Kategori</span>
+                <select id="goal-horizon-input">
+                  <option value="short">Short-Term (1–2 bulan)</option>
+                  <option value="mid">Mid-Term (pertengahan program)</option>
+                  <option value="long">Long-Term (A-Goal / pasca-race)</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
+                <span>Target Tanggal (opsional)</span>
+                <input id="goal-date-input" type="date" />
+              </label>
+              <label>
+                <span>Target Jarak km (opsional)</span>
+                <input id="goal-dist-input" type="number" min="0" max="300" step="0.5" placeholder="Contoh: 5 atau 10" />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
+                <span>Target Pace /km (opsional)</span>
+                <input id="goal-pace-input" type="text" placeholder="Contoh: 5:00 atau 4:30" maxlength="10" />
+              </label>
+              <label>
+                <span>Catatan Singkat</span>
+                <input id="goal-notes-input" type="text" placeholder="Contoh: Tes saat minggu deload W12" maxlength="200" />
+              </label>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Tambah Target</button>
+              <span id="goal-form-msg" class="saved-msg hidden"></span>
+            </div>
+          </form>
         </article>
 
         <article class="card">
