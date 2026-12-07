@@ -9,6 +9,8 @@ const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const TOKENS_FILE = path.join(DATA_DIR, "tokens.json");
 const PLAN_FILE = path.join(DATA_DIR, "plan.json");
+const CUSTOM_SCHEDULE_FILE = path.join(DATA_DIR, "schedule.json");
+const NOTIFICATIONS_FILE = path.join(DATA_DIR, "notifications.json");
 const SCHEDULE_FILE = path.join(ROOT_DIR, "schedule.json");
 
 loadEnv(path.join(ROOT_DIR, ".env"));
@@ -33,6 +35,15 @@ const DEFAULT_PLAN = {
   weeklySessions: 5,
   goalName: "Ultra Trail 57 km D+6.405 (5 Jun 2027)",
   preferredLongRunDay: "Sesuai Shift OFF",
+};
+
+const DEFAULT_NOTIFICATIONS = {
+  browserEnabled: false,
+  reminderTime: "04:15",
+  telegramEnabled: false,
+  telegramBotToken: "",
+  telegramChatId: "",
+  lastSentDate: "",
 };
 
 let dashboardCache = {
@@ -193,23 +204,174 @@ async function stravaGet(endpoint, accessToken) {
   return response.json();
 }
 
-function getJakartaDateStr(date = new Date()) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
+function getJakartaTimeParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  });
-  return formatter.format(date);
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return {
+    dateStr: `${map.year}-${map.month}-${map.day}`,
+    timeStr: `${map.hour}:${map.minute}`,
+  };
+}
+
+function getJakartaDateStr(date = new Date()) {
+  return getJakartaTimeParts(date).dateStr;
 }
 
 function loadSchedule() {
-  return readJson(SCHEDULE_FILE, {
+  const custom = readJson(CUSTOM_SCHEDULE_FILE);
+  if (custom && Array.isArray(custom.days) && custom.days.length > 0) {
+    return { ...custom, isCustom: true };
+  }
+  const bundled = readJson(SCHEDULE_FILE, {
     raceName: "Ultra Trail 57 km D+6.405",
     raceDate: "2027-06-05",
     totalWeeks: 26,
     days: [],
   });
+  return { ...bundled, isCustom: false };
+}
+
+const ID_MONTHS = {
+  jan: "01", feb: "02", mar: "03", apr: "04", mei: "05", may: "05",
+  jun: "06", jul: "07", agu: "08", aug: "08", sep: "09", okt: "10",
+  oct: "10", nov: "11", des: "12", dec: "12",
+};
+
+function parseFlexibleDate(raw) {
+  const val = String(raw || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+  const parts = val.split(/\s+/);
+  if (parts.length >= 3) {
+    const day = parts[0].padStart(2, "0");
+    const mon = ID_MONTHS[parts[1].slice(0, 3).toLowerCase()];
+    const year = parts[2];
+    if (mon && /^\d{4}$/.test(year)) return `${year}-${mon}-${day}`;
+  }
+  return "";
+}
+
+function parseCsvLine(line) {
+  const result = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      result.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseScheduleUpload({ filename, content, raceName, raceDate }) {
+  const text = String(content || "").trim();
+  if (!text) throw new Error("File kosong.");
+
+  if (/\.json$/i.test(filename || "") || text.startsWith("{") || text.startsWith("[")) {
+    const parsed = JSON.parse(text);
+    const days = Array.isArray(parsed) ? parsed : parsed.days;
+    if (!Array.isArray(days) || days.length === 0) {
+      throw new Error("Format JSON harus memiliki array 'days' yang tidak kosong.");
+    }
+    const weeks = new Set(days.map((d) => d.week).filter(Boolean));
+    return {
+      raceName: raceName || parsed.raceName || "Training Plan Kustom",
+      raceDate: raceDate || parsed.raceDate || days[days.length - 1].date || "2027-06-05",
+      totalWeeks: parsed.totalWeeks || weeks.size || 1,
+      days,
+    };
+  }
+
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const days = [];
+  for (const line of lines) {
+    const cols = parseCsvLine(line);
+    if (cols.length < 8) continue;
+    const week = (cols[2] || "").trim();
+    const isoDate = parseFlexibleDate(cols[0]);
+    if (!isoDate || !/^W\d+/i.test(week)) continue;
+    const clean = (v) => {
+      const s = String(v || "").trim();
+      return s === "-" ? "" : s;
+    };
+    days.push({
+      date: isoDate,
+      dateLabel: cols[0].trim(),
+      day: (cols[1] || "").trim(),
+      week: week.toUpperCase(),
+      phase: clean(cols[3]) || "DELOAD / CHECKPOINT",
+      shift: clean(cols[4]) || "OFF",
+      longRun: clean(cols[5]),
+      quality: clean(cols[6]),
+      easy: clean(cols[7]),
+      strength: clean(cols[8]),
+      notes: clean(cols[9]),
+    });
+  }
+
+  if (days.length === 0) {
+    throw new Error("Tidak ditemukan baris jadwal valid (pastikan format CSV sesuai kolom Training Plan).");
+  }
+  const weeks = new Set(days.map((d) => d.week));
+  return {
+    raceName: raceName || "Training Plan (Upload CSV)",
+    raceDate: raceDate || days[days.length - 1].date,
+    totalWeeks: weeks.size,
+    days,
+  };
+}
+
+function buildDailyNotificationMessage() {
+  const schedule = loadSchedule();
+  const todayStr = getJakartaDateStr();
+  const entry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0];
+  if (!entry) {
+    return {
+      title: "Personal Trainer — Pengingat Harian",
+      body: "Belum ada jadwal latihan untuk hari ini. Cek Strava dan tetap aktif!",
+    };
+  }
+  const workout = describeScheduleWorkout(entry);
+  const strength = entry.strength ? ` + ${entry.strength}` : "";
+  const title = `${entry.week} (${entry.phase}) • Shift ${entry.shift}`;
+  const lines = [
+    `Jadwal ${entry.day}, ${entry.dateLabel}:`,
+    `${workout}${strength}`,
+  ];
+  if (entry.notes) lines.push(`Catatan: ${entry.notes}`);
+  return { title, body: lines.join("\n") };
+}
+
+async function sendTelegramMessage(botToken, chatId, text) {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Telegram API error (${res.status}): ${errText}`);
+  }
+  return res.json();
 }
 
 function describeScheduleWorkout(entry) {
@@ -635,8 +797,75 @@ const server = http.createServer(async (req, res) => {
         raceName: schedule.raceName,
         raceDate: schedule.raceDate,
         totalWeeks: schedule.totalWeeks,
+        isCustom: Boolean(schedule.isCustom),
         days,
       });
+    }
+
+    if (pathname === "/api/schedule/upload" && req.method === "POST") {
+      const body = await readBody(req);
+      const parsed = parseScheduleUpload(body);
+      writeJson(CUSTOM_SCHEDULE_FILE, parsed);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, {
+        ok: true,
+        count: parsed.days.length,
+        totalWeeks: parsed.totalWeeks,
+        firstDate: parsed.days[0].date,
+        lastDate: parsed.days[parsed.days.length - 1].date,
+        raceName: parsed.raceName,
+      });
+    }
+
+    if (pathname === "/api/schedule/reset" && req.method === "POST") {
+      if (fs.existsSync(CUSTOM_SCHEDULE_FILE)) fs.unlinkSync(CUSTOM_SCHEDULE_FILE);
+      dashboardCache = { timestamp: 0, data: null };
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/notifications" && req.method === "GET") {
+      const cfg = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
+      return sendJson(res, 200, {
+        browserEnabled: Boolean(cfg.browserEnabled),
+        reminderTime: cfg.reminderTime || "04:15",
+        telegramEnabled: Boolean(cfg.telegramEnabled),
+        telegramChatId: cfg.telegramChatId || "",
+        hasTelegramToken: Boolean(cfg.telegramBotToken),
+        lastSentDate: cfg.lastSentDate || "",
+        preview: buildDailyNotificationMessage(),
+      });
+    }
+
+    if (pathname === "/api/notifications" && req.method === "POST") {
+      const body = await readBody(req);
+      const current = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
+      const updated = {
+        ...current,
+        browserEnabled: Boolean(body.browserEnabled),
+        reminderTime: /^\d{2}:\d{2}$/.test(body.reminderTime || "") ? body.reminderTime : current.reminderTime,
+        telegramEnabled: Boolean(body.telegramEnabled),
+        telegramChatId: String(body.telegramChatId ?? current.telegramChatId).trim(),
+        telegramBotToken: body.telegramBotToken ? String(body.telegramBotToken).trim() : current.telegramBotToken,
+      };
+      writeJson(NOTIFICATIONS_FILE, updated);
+      return sendJson(res, 200, {
+        ok: true,
+        browserEnabled: updated.browserEnabled,
+        reminderTime: updated.reminderTime,
+        telegramEnabled: updated.telegramEnabled,
+        telegramChatId: updated.telegramChatId,
+        hasTelegramToken: Boolean(updated.telegramBotToken),
+      });
+    }
+
+    if (pathname === "/api/notifications/test" && req.method === "POST") {
+      const cfg = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
+      if (!cfg.telegramBotToken || !cfg.telegramChatId) {
+        return sendJson(res, 400, { error: "Isi Telegram Bot Token dan Chat ID terlebih dahulu." });
+      }
+      const msg = buildDailyNotificationMessage();
+      await sendTelegramMessage(cfg.telegramBotToken, cfg.telegramChatId, `🏃 ${msg.title}\n\n${msg.body}`);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === "/api/plan" && req.method === "POST") {
@@ -716,4 +945,19 @@ server.listen(PORT, "0.0.0.0", () => {
     console.log(`  - Smartphone (WiFi): ${url}`);
   }
   console.log(`\nStatus .env Strava: ${isConfigured() ? "Siap" : "Belum diisi (isi STRAVA_CLIENT_ID & STRAVA_CLIENT_SECRET di .env)"}\n`);
+
+  setInterval(async () => {
+    try {
+      const cfg = readJson(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATIONS);
+      if (!cfg.telegramEnabled || !cfg.telegramBotToken || !cfg.telegramChatId) return;
+      const { dateStr, timeStr } = getJakartaTimeParts();
+      if (cfg.lastSentDate === dateStr || timeStr !== cfg.reminderTime) return;
+      const msg = buildDailyNotificationMessage();
+      await sendTelegramMessage(cfg.telegramBotToken, cfg.telegramChatId, `🏃 ${msg.title}\n\n${msg.body}`);
+      writeJson(NOTIFICATIONS_FILE, { ...cfg, lastSentDate: dateStr });
+      console.log(`Daily Telegram reminder sent for ${dateStr} at ${timeStr} WIB`);
+    } catch (err) {
+      console.error("Daily reminder error:", err.message);
+    }
+  }, 60 * 1000);
 });

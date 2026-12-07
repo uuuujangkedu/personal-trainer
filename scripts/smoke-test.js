@@ -50,7 +50,28 @@ async function run() {
     const schedJson = await schedRes.json();
     assert.strictEqual(schedJson.days.length, 7);
 
-    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1");
+    const notifRes = await fetch(`${BASE_URL}/api/notifications`);
+    assert.strictEqual(notifRes.status, 200, "GET /api/notifications should return 200");
+    const notifJson = await notifRes.json();
+    assert.ok(notifJson.preview && notifJson.preview.title);
+
+    const sampleCsv = [
+      "TANGGAL,HARI,MINGGU,FASE,SHIFT KERJA,LONG RUN / KEY,SESI KUALITAS,EASY / LAINNYA,STRENGTH,CATATAN & ATURAN SHIFT",
+      "7 Des 2026,Senin,W1,RE-ENTRY,MALAM 20-08,-,-,Easy 30' Z1-Z2,-,Test catatan",
+    ].join("\n");
+    const uploadRes = await fetch(`${BASE_URL}/api/schedule/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: "test.csv", content: sampleCsv }),
+    });
+    assert.strictEqual(uploadRes.status, 200, "POST /api/schedule/upload should return 200");
+    const uploadJson = await uploadRes.json();
+    assert.strictEqual(uploadJson.count, 1);
+
+    const resetRes = await fetch(`${BASE_URL}/api/schedule/reset`, { method: "POST" });
+    assert.strictEqual(resetRes.status, 200, "POST /api/schedule/reset should return 200");
+
+    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/notifications, /api/schedule/upload");
   } finally {
     child.kill("SIGTERM");
   }

@@ -191,6 +191,70 @@
           <hr class="divider" />
           <div id="connection-box" class="connection-box"></div>
         </article>
+
+        <article class="card">
+          <h3>Upload Training Plan (CSV / JSON)</h3>
+          <p class="muted small-note">
+            Ekspor tab Google Sheets Anda sebagai <strong>.csv</strong> (format kolom Training Plan) atau <strong>.json</strong>, lalu unggah di sini untuk memperbarui jadwal.
+          </p>
+          <form id="upload-plan-form" class="form-stack">
+            <label>
+              <span>File Jadwal (.csv atau .json)</span>
+              <input id="plan-file-input" type="file" accept=".csv,.json,text/csv,application/json" required />
+            </label>
+            <div class="form-row">
+              <label>
+                <span>Nama Event / Race (opsional)</span>
+                <input id="upload-race-name" type="text" placeholder="Ultra Trail 57 km" maxlength="80" />
+              </label>
+              <label>
+                <span>Tanggal Race (opsional)</span>
+                <input id="upload-race-date" type="date" />
+              </label>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Upload Plan</button>
+              <button id="reset-schedule-btn" class="btn btn-secondary" type="button">Reset Bawaan</button>
+            </div>
+            <p id="upload-status-msg" class="muted small-note hidden"></p>
+          </form>
+        </article>
+
+        <article class="card">
+          <h3>Notifikasi Harian</h3>
+          <p class="muted small-note">
+            Terima pengingat jadwal latihan &amp; aturan shift setiap hari (WIB). Untuk pengiriman otomatis saat HP/browser ditutup, aktifkan pengingat <strong>Telegram</strong>.
+          </p>
+          <form id="notif-form" class="form-stack">
+            <div class="form-row">
+              <label>
+                <span>Jam Pengingat (WIB)</span>
+                <input id="notif-time" type="time" value="04:15" required />
+              </label>
+              <label>
+                <span>Notifikasi Browser / PWA</span>
+                <button id="browser-notif-btn" class="btn btn-secondary" type="button">Aktifkan di Browser</button>
+              </label>
+            </div>
+            <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
+              <input id="notif-tg-enabled" type="checkbox" style="min-height: auto; width: 18px; height: 18px;" />
+              <span>Aktifkan Pengingat Harian via Telegram</span>
+            </label>
+            <label>
+              <span>Telegram Bot Token (dari @BotFather)</span>
+              <input id="notif-tg-token" type="password" placeholder="Kosongkan jika tidak mengubah token" autocomplete="off" />
+            </label>
+            <label>
+              <span>Telegram Chat ID</span>
+              <input id="notif-tg-chatid" type="text" placeholder="Contoh: 123456789" />
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan Notifikasi</button>
+              <button id="test-notif-btn" class="btn btn-secondary" type="button">Test Kirim</button>
+              <span id="notif-status-msg" class="saved-msg hidden"></span>
+            </div>
+          </form>
+        </article>
       </div>
     </section>
   </main>
