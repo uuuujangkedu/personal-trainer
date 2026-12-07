@@ -341,6 +341,7 @@ async function initApp() {
 
   await loadDashboard();
   await loadNotificationSettings();
+  await loadCoachHistory();
   registerServiceWorker();
 }
 
@@ -633,6 +634,113 @@ document.getElementById("test-notif-btn").addEventListener("click", async () => 
     }
   }
   setTimeout(() => msgEl.classList.add("hidden"), 3000);
+});
+
+function renderCoachHistory(history) {
+  const thread = document.getElementById("ai-chat-thread");
+  if (!thread) return;
+  if (!history || history.length === 0) {
+    thread.innerHTML = `<p class="muted">Belum ada percakapan. Tanya apa saja tentang latihan, pace, HR, atau klik tombol <strong>Sesuaikan Jadwal dengan AI</strong> di atas.</p>`;
+    return;
+  }
+  thread.innerHTML = history
+    .map((m) => `<div class="chat-bubble ${m.role === "user" ? "user" : "assistant"}">${escapeHtml(m.text)}</div>`)
+    .join("");
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function loadCoachHistory() {
+  try {
+    const res = await fetch("/api/coach/history");
+    if (!res.ok) return;
+    const data = await res.json();
+    document.getElementById("ai-setup-alert").classList.toggle("hidden", Boolean(data.aiConfigured));
+    document.getElementById("ai-model-chip").textContent = data.model || "Gemini";
+    renderCoachHistory(data.history || []);
+  } catch {
+    // Ignore
+  }
+}
+
+async function sendCoachChat(message) {
+  const input = document.getElementById("ai-chat-input");
+  const sendBtn = document.getElementById("ai-chat-send");
+  const thread = document.getElementById("ai-chat-thread");
+
+  sendBtn.disabled = true;
+  sendBtn.textContent = "...";
+  const pending = document.createElement("div");
+  pending.className = "chat-bubble user";
+  pending.textContent = message;
+  thread.appendChild(pending);
+  thread.scrollTop = thread.scrollHeight;
+
+  try {
+    const res = await fetch("/api/coach/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Gagal menghubungi AI Coach");
+    renderCoachHistory(data.history || []);
+    input.value = "";
+  } catch (err) {
+    const errBubble = document.createElement("div");
+    errBubble.className = "chat-bubble assistant";
+    errBubble.textContent = `Error: ${err.message}`;
+    thread.appendChild(errBubble);
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Kirim";
+  }
+}
+
+document.getElementById("ai-chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = document.getElementById("ai-chat-input").value.trim();
+  if (!text) return;
+  await sendCoachChat(text);
+});
+
+document.querySelectorAll(".ai-quick-prompt").forEach((btn) => {
+  btn.addEventListener("click", () => sendCoachChat(btn.dataset.prompt));
+});
+
+document.getElementById("ai-clear-btn").addEventListener("click", async () => {
+  await fetch("/api/coach/clear", { method: "POST" });
+  renderCoachHistory([]);
+});
+
+document.getElementById("ai-adapt-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("ai-adapt-btn");
+  const statusEl = document.getElementById("ai-adapt-status");
+  const noteInput = document.getElementById("ai-adapt-note");
+
+  btn.disabled = true;
+  btn.textContent = "Menyesuaikan...";
+  statusEl.classList.remove("hidden");
+  statusEl.textContent = "AI sedang membaca data Strava & jadwal minggu ini...";
+
+  try {
+    const res = await fetch("/api/coach/adapt-week", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note: noteInput.value.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Gagal menyesuaikan jadwal");
+    statusEl.textContent = `Berhasil! ${data.updatedCount} hari diperbarui: ${data.summary}`;
+    noteInput.value = "";
+    renderCoachHistory(data.history || []);
+    await loadDashboard(true);
+  } catch (err) {
+    statusEl.textContent = `Error: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Sesuaikan Jadwal dengan AI";
+  }
 });
 
 initApp();

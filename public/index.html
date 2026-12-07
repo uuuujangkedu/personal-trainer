@@ -24,6 +24,7 @@
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <button class="nav-btn active" data-tab="coach">Coach</button>
+        <button class="nav-btn" data-tab="ai">AI Coach</button>
         <button class="nav-btn" data-tab="activities">Aktivitas</button>
         <button class="nav-btn" data-tab="plan">Target &amp; Setup</button>
       </nav>
@@ -131,6 +132,53 @@
           <button class="btn-link" type="button" data-jump="activities">Lihat semua</button>
         </div>
         <div id="coach-recent-list" class="activity-list"></div>
+      </article>
+    </section>
+
+    <!-- TAB: AI COACH -->
+    <section id="tab-ai" class="tab-panel">
+      <article id="ai-setup-alert" class="card setup-card hidden">
+        <span class="badge badge-warn">GEMINI_API_KEY Belum Diisi</span>
+        <p class="muted">
+          Tambahkan <code>GEMINI_API_KEY=...</code> di file <code>.env</code> VPS lalu jalankan <code>pm2 restart personal-trainer --update-env</code> agar AI Coach aktif.
+        </p>
+      </article>
+
+      <article class="card highlight-card">
+        <div class="card-head">
+          <div>
+            <h3>Sesuaikan Jadwal Minggu Ini Otomatis</h3>
+            <p class="subtitle">AI membaca data Strava terakhir + aturan shift 2-2-2 lalu memperbarui sisa jadwal minggu ini.</p>
+          </div>
+          <span id="ai-model-chip" class="chip">Gemini</span>
+        </div>
+        <form id="ai-adapt-form" class="form-stack">
+          <label>
+            <span>Kondisi / Catatan Anda Saat Ini</span>
+            <input id="ai-adapt-note" type="text" placeholder="Contoh: Kurang tidur habis shift malam, atau kemarin skip lari" maxlength="240" />
+          </label>
+          <div class="form-actions" style="flex-wrap: wrap;">
+            <button id="ai-adapt-btn" class="btn btn-primary" type="submit">Sesuaikan Jadwal dengan AI</button>
+            <span id="ai-adapt-status" class="muted small-note hidden"></span>
+          </div>
+        </form>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Chat AI Coach</h3>
+          <button id="ai-clear-btn" class="btn-link" type="button">Hapus Riwayat</button>
+        </div>
+        <div class="filter-bar" style="margin-bottom: 10px;">
+          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Evaluasi 3 aktivitas lari Strava terakhir saya (pace, HR, dan beban) lalu beri saran singkat.">Evaluasi lari terakhir</button>
+          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apa strategi tidur, makan, dan hidrasi terbaik untuk jadwal shift kerja saya minggu ini?">Tips shift &amp; tidur</button>
+          <button class="filter-chip ai-quick-prompt" type="button" data-prompt="Apakah saya siap untuk Long Run minggu ini? Apa yang harus diperhatikan?">Cek kesiapan Long Run</button>
+        </div>
+        <div id="ai-chat-thread" class="chat-thread"></div>
+        <form id="ai-chat-form" class="chat-input-row">
+          <input id="ai-chat-input" type="text" placeholder="Tanya AI Coach tentang latihan, HR, shift, atau pemulihan..." maxlength="600" required />
+          <button id="ai-chat-send" class="btn btn-primary" type="submit">Kirim</button>
+        </form>
       </article>
     </section>
 
@@ -267,6 +315,7 @@
   <!-- MOBILE BOTTOM NAV -->
   <nav class="mobile-nav" aria-label="Navigasi mobile">
     <button class="mobile-nav-btn active" data-tab="coach">Coach</button>
+    <button class="mobile-nav-btn" data-tab="ai">AI Coach</button>
     <button class="mobile-nav-btn" data-tab="activities">Aktivitas</button>
     <button class="mobile-nav-btn" data-tab="plan">Target</button>
   </nav>

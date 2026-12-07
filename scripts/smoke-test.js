@@ -82,7 +82,13 @@ async function run() {
     const resetRes = await fetch(`${BASE_URL}/api/schedule/reset`, { method: "POST" });
     assert.strictEqual(resetRes.status, 200, "POST /api/schedule/reset should return 200");
 
-    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/schedule/template.csv, /api/notifications, /api/schedule/upload");
+    const coachRes = await fetch(`${BASE_URL}/api/coach/history`);
+    assert.strictEqual(coachRes.status, 200, "GET /api/coach/history should return 200");
+    const coachJson = await coachRes.json();
+    assert.strictEqual(typeof coachJson.aiConfigured, "boolean");
+    assert.ok(Array.isArray(coachJson.history));
+
+    console.log("Smoke test passed: /, /api/status, /api/dashboard?demo=1, /api/schedule?week=W1, /api/schedule/template.csv, /api/notifications, /api/schedule/upload, /api/coach/history");
   } finally {
     child.kill("SIGTERM");
   }

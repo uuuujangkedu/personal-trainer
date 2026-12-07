@@ -11,6 +11,7 @@ const TOKENS_FILE = path.join(DATA_DIR, "tokens.json");
 const PLAN_FILE = path.join(DATA_DIR, "plan.json");
 const CUSTOM_SCHEDULE_FILE = path.join(DATA_DIR, "schedule.json");
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, "notifications.json");
+const COACH_HISTORY_FILE = path.join(DATA_DIR, "coach-history.json");
 const SCHEDULE_FILE = path.join(ROOT_DIR, "schedule.json");
 
 loadEnv(path.join(ROOT_DIR, ".env"));
@@ -19,6 +20,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const CLIENT_ID = process.env.STRAVA_CLIENT_ID || "";
 const CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET || "";
 const BASE_URL = (process.env.BASE_URL || "").replace(/\/+$/, "");
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -89,6 +92,10 @@ function readJson(filePath, fallback = null) {
 function writeJson(filePath, data) {
   ensureDataDir();
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+}
+
+function isAiConfigured() {
+  return Boolean(GEMINI_API_KEY && GEMINI_API_KEY !== "your_gemini_api_key_here");
 }
 
 function isConfigured() {
@@ -373,6 +380,92 @@ async function sendTelegramMessage(botToken, chatId, text) {
     throw new Error(`Telegram API error (${res.status}): ${errText}`);
   }
   return res.json();
+}
+
+async function getCoachContext() {
+  const plan = readJson(PLAN_FILE, DEFAULT_PLAN);
+  const schedule = loadSchedule();
+  const todayStr = getJakartaDateStr();
+  const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
+  const currentWeek = todayEntry ? todayEntry.week : "W1";
+  const weekDays = schedule.days.filter((d) => d.week === currentWeek);
+
+  let recentActivities = [];
+  if (dashboardCache.data?.activities) {
+    recentActivities = dashboardCache.data.activities.slice(0, 12);
+  } else {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        recentActivities = await stravaGet("/athlete/activities?per_page=12", token);
+      }
+    } catch {
+      // Fallback to empty activities if Strava unreachable
+    }
+  }
+
+  const compactActivities = recentActivities.map((a) => ({
+    date: String(a.start_date_local || a.start_date || "").slice(0, 10),
+    name: a.name,
+    type: a.sport_type || a.type,
+    km: Number(((a.distance || 0) / 1000).toFixed(2)),
+    movingMin: Math.round((a.moving_time || 0) / 60),
+    elevM: Math.round(a.total_elevation_gain || 0),
+    avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
+    maxHr: a.max_heartrate ? Math.round(a.max_heartrate) : null,
+  }));
+
+  return {
+    todayStr,
+    currentWeek,
+    raceName: schedule.raceName,
+    raceDate: schedule.raceDate,
+    plan,
+    todayEntry,
+    weekDays,
+    recentActivities: compactActivities,
+  };
+}
+
+async function callGemini({ systemInstruction, contents, jsonMode = false }) {
+  if (!isAiConfigured()) {
+    const err = new Error("GEMINI_API_KEY belum diisi di file .env server.");
+    err.status = 400;
+    throw err;
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    GEMINI_MODEL
+  )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+
+  const payload = {
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: {
+      temperature: jsonMode ? 0.3 : 0.6,
+      ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+    },
+  };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    const err = new Error(`Gemini API error (${res.status}): ${text.slice(0, 300)}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const replyText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+  if (!replyText) {
+    throw new Error("Respons AI kosong.");
+  }
+  return replyText;
 }
 
 function describeScheduleWorkout(entry) {
@@ -733,6 +826,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         configured: isConfigured(),
         connected: Boolean(tokens && tokens.access_token),
+        aiConfigured: isAiConfigured(),
+        aiModel: GEMINI_MODEL,
         athlete: tokens?.athlete || null,
         lanUrls: getLanUrls(PORT),
         port: PORT,
@@ -888,6 +983,132 @@ const server = http.createServer(async (req, res) => {
       const msg = buildDailyNotificationMessage();
       await sendTelegramMessage(cfg.telegramBotToken, cfg.telegramChatId, `🏃 ${msg.title}\n\n${msg.body}`);
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/coach/history" && req.method === "GET") {
+      const history = readJson(COACH_HISTORY_FILE, []);
+      return sendJson(res, 200, {
+        aiConfigured: isAiConfigured(),
+        model: GEMINI_MODEL,
+        history,
+      });
+    }
+
+    if (pathname === "/api/coach/clear" && req.method === "POST") {
+      writeJson(COACH_HISTORY_FILE, []);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/coach/chat" && req.method === "POST") {
+      const body = await readBody(req);
+      const userMessage = String(body.message || "").trim();
+      if (!userMessage) return sendJson(res, 400, { error: "Pesan tidak boleh kosong." });
+
+      const ctx = await getCoachContext();
+      const history = readJson(COACH_HISTORY_FILE, []);
+      const systemInstruction = [
+        "Kamu adalah AI Personal Running & Ultra-Trail Coach pribadi dalam Bahasa Indonesia.",
+        "Jawab ringkas, praktis, empatik, dan berbasis data Strava serta aturan kerja shift 2-2-2 (PAGI 08-20, MALAM 20-08, OFF).",
+        "Aturan shift penting: H+1 pasca malam = pemulihan ringan/mobilitas; OFF ke-2 = Long Run/Key Day; MALAM 2 = Z1 sangat ringan atau REST.",
+        `Konteks hari ini (${ctx.todayStr} WIB), target race: ${ctx.raceName} (${ctx.raceDate}), minggu berjalan: ${ctx.currentWeek}.`,
+        `Jadwal minggu ini: ${JSON.stringify(ctx.weekDays)}`,
+        `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
+      ].join("\n");
+
+      const recentHistory = history.slice(-10).map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.text }],
+      }));
+      recentHistory.push({ role: "user", parts: [{ text: userMessage }] });
+
+      const reply = await callGemini({ systemInstruction, contents: recentHistory });
+      const updatedHistory = [
+        ...history,
+        { role: "user", text: userMessage, at: new Date().toISOString() },
+        { role: "assistant", text: reply, at: new Date().toISOString() },
+      ].slice(-30);
+      writeJson(COACH_HISTORY_FILE, updatedHistory);
+
+      return sendJson(res, 200, { reply, history: updatedHistory });
+    }
+
+    if (pathname === "/api/coach/adapt-week" && req.method === "POST") {
+      const body = await readBody(req);
+      const conditionNote = String(body.note || "Sesuaikan jadwal minggu ini berdasarkan aktivitas Strava terakhir.").trim();
+      const ctx = await getCoachContext();
+
+      const systemInstruction = [
+        "Kamu adalah AI Ultra-Trail Running Coach yang menyesuaikan jadwal latihan minggu berjalan secara realistis dan aman.",
+        "WAJIB patuhi aturan shift kerja 2-2-2: PAGI 08-20 (lari 04:30-06:00), MALAM 20-08 hari ke-1 (sore 16:00-17:30), MALAM hari ke-2 (Z1 ringan/REST), OFF ke-1 pasca malam (recovery/mobilitas), OFF ke-2 (Long Run/Key Day).",
+        "Jangan mengubah tanggal atau shift. Hanya sesuaikan kolom longRun, quality, easy, strength, dan notes untuk hari-hari dari hari ini sampai akhir minggu berjalan.",
+        'Kembalikan HANYA JSON valid dengan format: {"summary": "penjelasan singkat perubahan dalam Bahasa Indonesia", "updates": [{"date": "YYYY-MM-DD", "longRun": "", "quality": "", "easy": "", "strength": "", "notes": ""}]}',
+      ].join("\n");
+
+      const prompt = [
+        `Tanggal hari ini (WIB): ${ctx.todayStr}`,
+        `Target race: ${ctx.raceName} (${ctx.raceDate})`,
+        `Catatan/kondisi atlet: ${conditionNote}`,
+        `Jadwal minggu ${ctx.currentWeek} saat ini: ${JSON.stringify(ctx.weekDays)}`,
+        `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
+      ].join("\n");
+
+      const rawJson = await callGemini({
+        systemInstruction,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        jsonMode: true,
+      });
+
+      const parsed = JSON.parse(rawJson);
+      if (!parsed || !Array.isArray(parsed.updates)) {
+        throw new Error("Format penyesuaian jadwal dari AI tidak valid.");
+      }
+
+      const schedule = loadSchedule();
+      const allowedDates = new Set(ctx.weekDays.filter((d) => d.date >= ctx.todayStr).map((d) => d.date));
+      const updateMap = new Map();
+      for (const u of parsed.updates) {
+        if (u && allowedDates.has(u.date)) {
+          updateMap.set(u.date, u);
+        }
+      }
+
+      const nextDays = schedule.days.map((d) => {
+        const u = updateMap.get(d.date);
+        if (!u) return d;
+        return {
+          ...d,
+          longRun: typeof u.longRun === "string" ? u.longRun : d.longRun,
+          quality: typeof u.quality === "string" ? u.quality : d.quality,
+          easy: typeof u.easy === "string" ? u.easy : d.easy,
+          strength: typeof u.strength === "string" ? u.strength : d.strength,
+          notes: typeof u.notes === "string" ? u.notes : d.notes,
+        };
+      });
+
+      const updatedSchedule = {
+        raceName: schedule.raceName,
+        raceDate: schedule.raceDate,
+        totalWeeks: schedule.totalWeeks,
+        days: nextDays,
+      };
+      writeJson(CUSTOM_SCHEDULE_FILE, updatedSchedule);
+      dashboardCache = { timestamp: 0, data: null };
+
+      const history = readJson(COACH_HISTORY_FILE, []);
+      const summaryText = parsed.summary || `Jadwal minggu ${ctx.currentWeek} berhasil disesuaikan (${updateMap.size} hari diperbarui).`;
+      const updatedHistory = [
+        ...history,
+        { role: "user", text: `[Sesuaikan Jadwal ${ctx.currentWeek}] ${conditionNote}`, at: new Date().toISOString() },
+        { role: "assistant", text: `✅ ${summaryText}`, at: new Date().toISOString() },
+      ].slice(-30);
+      writeJson(COACH_HISTORY_FILE, updatedHistory);
+
+      return sendJson(res, 200, {
+        ok: true,
+        updatedCount: updateMap.size,
+        summary: summaryText,
+        history: updatedHistory,
+      });
     }
 
     if (pathname === "/api/plan" && req.method === "POST") {
