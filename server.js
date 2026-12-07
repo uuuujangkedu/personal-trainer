@@ -14,6 +14,7 @@ const PLAN_FILE = path.join(DATA_DIR, "plan.json");
 const CUSTOM_SCHEDULE_FILE = path.join(DATA_DIR, "schedule.json");
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, "notifications.json");
 const COACH_HISTORY_FILE = path.join(DATA_DIR, "coach-history.json");
+const COACH_SETTINGS_FILE = path.join(DATA_DIR, "coach-settings.json");
 const SCHEDULE_FILE = path.join(ROOT_DIR, "schedule.json");
 
 loadEnv(path.join(ROOT_DIR, ".env"));
@@ -24,6 +25,12 @@ const CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET || "";
 const BASE_URL = (process.env.BASE_URL || "").replace(/\/+$/, "");
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const AVAILABLE_GEMINI_MODELS = [
+  { id: "gemini-4-neon", label: "Gemini 4 Neon" },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
+];
 const APP_USERNAME = process.env.APP_USERNAME || "riszki";
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
 const SESSION_SECRET =
@@ -334,6 +341,23 @@ function fetchZeppSummary(forceRefresh = false) {
       }
     );
   });
+}
+
+function getAvailableGeminiModels() {
+  const list = [...AVAILABLE_GEMINI_MODELS];
+  if (GEMINI_MODEL && !list.some((m) => m.id === GEMINI_MODEL)) {
+    list.unshift({ id: GEMINI_MODEL, label: GEMINI_MODEL });
+  }
+  return list;
+}
+
+function getActiveGeminiModel() {
+  const saved = readJson(COACH_SETTINGS_FILE, null);
+  const allowed = new Set(getAvailableGeminiModels().map((m) => m.id));
+  if (saved && typeof saved.model === "string" && allowed.has(saved.model)) {
+    return saved.model;
+  }
+  return GEMINI_MODEL;
 }
 
 function isAiConfigured() {
@@ -675,15 +699,16 @@ async function getCoachContext() {
   };
 }
 
-async function callGemini({ systemInstruction, contents, jsonMode = false }) {
+async function callGemini({ systemInstruction, contents, jsonMode = false, model = null }) {
   if (!isAiConfigured()) {
     const err = new Error("GEMINI_API_KEY belum diisi di file .env server.");
     err.status = 400;
     throw err;
   }
 
+  const activeModel = model || getActiveGeminiModel();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    GEMINI_MODEL
+    activeModel
   )}:generateContent`;
 
   const payload = {
@@ -1100,7 +1125,7 @@ const server = http.createServer(async (req, res) => {
         configured: isConfigured(),
         connected: Boolean(tokens && tokens.access_token),
         aiConfigured: isAiConfigured(),
-        aiModel: GEMINI_MODEL,
+        aiModel: getActiveGeminiModel(),
         zeppConfigured: isZeppConfigured(),
         athlete: authenticated ? tokens?.athlete || null : null,
         lanUrls: authenticated ? getLanUrls(PORT) : [],
@@ -1380,9 +1405,22 @@ const server = http.createServer(async (req, res) => {
       const history = readJson(COACH_HISTORY_FILE, []);
       return sendJson(res, 200, {
         aiConfigured: isAiConfigured(),
-        model: GEMINI_MODEL,
+        model: getActiveGeminiModel(),
+        availableModels: getAvailableGeminiModels(),
         history,
       });
+    }
+
+    if (pathname === "/api/coach/model" && req.method === "POST") {
+      if (!requireOwner(req, res)) return;
+      const body = await readBody(req);
+      const requested = String(body.model || "").trim();
+      const allowed = new Set(getAvailableGeminiModels().map((m) => m.id));
+      if (!allowed.has(requested)) {
+        return sendJson(res, 400, { error: "Model AI tidak valid." });
+      }
+      writeJson(COACH_SETTINGS_FILE, { model: requested });
+      return sendJson(res, 200, { ok: true, model: requested });
     }
 
     if (pathname === "/api/coach/clear" && req.method === "POST") {

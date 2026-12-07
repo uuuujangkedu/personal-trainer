@@ -1040,10 +1040,31 @@ function renderCoachHistory(history) {
   thread.scrollTop = thread.scrollHeight;
 }
 
+function populateAiModelSelect(models, activeModel, isDemo = false) {
+  const select = document.getElementById("ai-model-select");
+  if (!select) return;
+  const list =
+    models && models.length
+      ? models
+      : [
+          { id: "gemini-4-neon", label: "Gemini 4 Neon" },
+          { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+          { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
+          { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
+        ];
+  select.innerHTML = list
+    .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}${isDemo ? " (Demo)" : ""}</option>`)
+    .join("");
+  if (activeModel && list.some((m) => m.id === activeModel)) {
+    select.value = activeModel;
+  }
+  select.disabled = isDemo;
+}
+
 async function loadCoachHistory() {
   if (state.demoMode && !state.status?.authenticated) {
     document.getElementById("ai-setup-alert").classList.add("hidden");
-    document.getElementById("ai-model-chip").textContent = "Demo Simulasi";
+    populateAiModelSelect(null, "gemini-4-neon", true);
     renderCoachHistory([
       {
         role: "assistant",
@@ -1057,7 +1078,7 @@ async function loadCoachHistory() {
     if (!res.ok) return;
     const data = await res.json();
     document.getElementById("ai-setup-alert").classList.toggle("hidden", Boolean(data.aiConfigured));
-    document.getElementById("ai-model-chip").textContent = data.model || "Gemini";
+    populateAiModelSelect(data.availableModels, data.model, false);
     renderCoachHistory(data.history || []);
   } catch {
     // Ignore
@@ -1126,8 +1147,30 @@ document.querySelectorAll(".ai-quick-prompt").forEach((btn) => {
 });
 
 document.getElementById("ai-clear-btn").addEventListener("click", async () => {
+  if (state.demoMode && !state.status?.authenticated) {
+    renderCoachHistory([]);
+    return;
+  }
   await fetch("/api/coach/clear", { method: "POST" });
   renderCoachHistory([]);
+});
+
+document.getElementById("ai-model-select").addEventListener("change", async (e) => {
+  if (state.demoMode && !state.status?.authenticated) return;
+  const model = e.target.value;
+  const statusEl = document.getElementById("ai-adapt-status");
+  const res = await fetch("/api/coach/model", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model }),
+  });
+  statusEl.classList.remove("hidden");
+  if (res.ok) {
+    statusEl.textContent = `Model AI aktif diubah ke ${e.target.options[e.target.selectedIndex].text}.`;
+  } else {
+    statusEl.textContent = "Gagal mengubah model AI.";
+  }
+  setTimeout(() => statusEl.classList.add("hidden"), 2500);
 });
 
 document.getElementById("ai-adapt-form").addEventListener("submit", async (e) => {

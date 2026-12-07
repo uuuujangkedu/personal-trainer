@@ -147,6 +147,27 @@ async function run() {
     const coachJson = await coachRes.json();
     assert.strictEqual(typeof coachJson.aiConfigured, "boolean");
     assert.ok(Array.isArray(coachJson.history));
+    assert.ok(
+      Array.isArray(coachJson.availableModels) &&
+        coachJson.availableModels.some((m) => m.id === "gemini-4-neon"),
+      "availableModels should include gemini-4-neon"
+    );
+
+    const setModelRes = await fetch(`${BASE_URL}/api/coach/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cookieHeader },
+      body: JSON.stringify({ model: "gemini-4-neon" }),
+    });
+    assert.strictEqual(setModelRes.status, 200);
+    const setModelJson = await setModelRes.json();
+    assert.strictEqual(setModelJson.model, "gemini-4-neon");
+
+    const badModelRes = await fetch(`${BASE_URL}/api/coach/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cookieHeader },
+      body: JSON.stringify({ model: "invalid-model-xyz" }),
+    });
+    assert.strictEqual(badModelRes.status, 400);
 
     console.log("Smoke test passed: auth gate, demo mode, owner login, schedule, notifications, coach");
   } finally {
