@@ -9,6 +9,7 @@ const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const TOKENS_FILE = path.join(DATA_DIR, "tokens.json");
 const PLAN_FILE = path.join(DATA_DIR, "plan.json");
+const SCHEDULE_FILE = path.join(ROOT_DIR, "schedule.json");
 
 loadEnv(path.join(ROOT_DIR, ".env"));
 
@@ -29,9 +30,9 @@ const MIME_TYPES = {
 
 const DEFAULT_PLAN = {
   weeklyDistanceKm: 25,
-  weeklySessions: 4,
-  goalName: "Konsistensi & Daya Tahan Lari",
-  preferredLongRunDay: "Minggu",
+  weeklySessions: 5,
+  goalName: "Ultra Trail 57 km D+6.405 (5 Jun 2027)",
+  preferredLongRunDay: "Sesuai Shift OFF",
 };
 
 let dashboardCache = {
@@ -192,6 +193,34 @@ async function stravaGet(endpoint, accessToken) {
   return response.json();
 }
 
+function getJakartaDateStr(date = new Date()) {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return formatter.format(date);
+}
+
+function loadSchedule() {
+  return readJson(SCHEDULE_FILE, {
+    raceName: "Ultra Trail 57 km D+6.405",
+    raceDate: "2027-06-05",
+    totalWeeks: 26,
+    days: [],
+  });
+}
+
+function describeScheduleWorkout(entry) {
+  if (!entry) return "Belum ada jadwal";
+  const parts = [];
+  if (entry.longRun) parts.push(entry.longRun);
+  if (entry.quality) parts.push(entry.quality);
+  if (entry.easy) parts.push(entry.easy);
+  return parts.join(" • ") || "Rest / Recovery";
+}
+
 function getMondayStart(date) {
   const d = new Date(date);
   const day = d.getDay();
@@ -264,56 +293,108 @@ function buildCoachingInsights(activities, plan) {
       )
     : null;
 
-  // Determine next workout recommendation
-  let nextWorkout;
-  const lastRunKm = lastRun ? (lastRun.distance || 0) / 1000 : 0;
-  const lastRunHr = lastRun?.average_heartrate || 0;
+  // Build Strava activity lookup by local date (YYYY-MM-DD)
+  const activityByDate = new Map();
+  for (const act of activities) {
+    const dateKey = String(act.start_date_local || act.start_date || "").slice(0, 10);
+    if (!dateKey) continue;
+    if (!activityByDate.has(dateKey)) activityByDate.set(dateKey, []);
+    activityByDate.get(dateKey).push(act);
+  }
 
-  if (!lastActivity || daysSinceLast >= 4) {
-    nextWorkout = {
-      title: "Easy Shakeout Run 3–5 km",
-      badge: "Mulai Kembali",
-      duration: "25–35 menit",
-      intensity: "Zona 2 (HR santai, bisa ngobrol)",
-      reason:
-        daysSinceLast === null
-          ? "Belum ada aktivitas tercatat baru-baru ini. Mulai dengan lari ringan untuk membangun ritme."
-          : `Sudah ${daysSinceLast} hari sejak aktivitas terakhir Anda. Lari ringan membantu adaptasi sendi dan kardio tanpa stres berlebih.`,
-    };
-  } else if (lastRunKm >= 12 || lastRunHr >= 170) {
-    nextWorkout = {
-      title: "Recovery Walk / Easy Jog 20–30 menit",
-      badge: "Pemulihan",
-      duration: "20–30 menit",
-      intensity: "Zona 1–2 (< 140 bpm)",
-      reason: `Sesi lari terakhir cukup intens (${lastRunKm.toFixed(1)} km${
-        lastRunHr ? `, avg HR ${Math.round(lastRunHr)} bpm` : ""
-      }). Fokus pemulihan aktif agar otot siap untuk sesi berikutnya.`,
-    };
-  } else if (progressPct >= 100) {
-    nextWorkout = {
-      title: "Cross-Training / Core & Mobility 25 menit",
-      badge: "Target Tercapai",
-      duration: "25 menit",
-      intensity: "Ringan – Sedang",
-      reason: `Target mingguan ${targetKm} km sudah tercapai (${thisWeekKm} km). Jaga kebugaran dengan latihan kekuatan inti atau mobilitas.`,
-    };
-  } else if (thisWeekSessions >= 2 && remainingKm >= 8) {
-    nextWorkout = {
-      title: `Long Run ${Math.min(12, Math.max(6, Math.round(remainingKm * 0.7)))} km`,
-      badge: "Daya Tahan",
-      duration: "45–75 menit",
-      intensity: "Zona 2 stabil (pace nyaman)",
-      reason: `Masih ada sisa ${remainingKm} km menuju target minggu ini. Cocok untuk sesi long run dengan pace terkontrol.`,
-    };
+  const schedule = loadSchedule();
+  const todayStr = getJakartaDateStr(now);
+  const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
+  const currentWeek = todayEntry ? todayEntry.week : "W1";
+  const weekDays = schedule.days
+    .filter((d) => d.week === currentWeek)
+    .map((d) => {
+      const dayActs = activityByDate.get(d.date) || [];
+      const totalKm = dayActs.reduce((sum, a) => sum + (a.distance || 0) / 1000, 0);
+      return {
+        ...d,
+        workoutSummary: describeScheduleWorkout(d),
+        completed: dayActs.length > 0,
+        loggedKm: Number(totalKm.toFixed(2)),
+        loggedCount: dayActs.length,
+        isToday: d.date === todayStr,
+      };
+    });
+
+  const raceDateMs = new Date(`${schedule.raceDate}T00:00:00+07:00`).getTime();
+  const todayMs = new Date(`${todayStr}T00:00:00+07:00`).getTime();
+  const raceCountdownDays = Math.max(0, Math.round((raceDateMs - todayMs) / 86400000));
+
+  // Determine next workout recommendation (prioritize 26-week shift-aware schedule)
+  let nextWorkout;
+  const todayActs = activityByDate.get(todayStr) || [];
+
+  if (todayEntry) {
+    const workoutText = describeScheduleWorkout(todayEntry);
+    const strengthText = todayEntry.strength ? ` + ${todayEntry.strength}` : "";
+    const isCompletedToday = todayActs.length > 0;
+    const todayIndex = schedule.days.findIndex((d) => d.date === todayEntry.date);
+    const tomorrowEntry = todayIndex >= 0 ? schedule.days[todayIndex + 1] : null;
+
+    if (isCompletedToday && tomorrowEntry) {
+      nextWorkout = {
+        title: `Selesai Hari Ini! Besok (${tomorrowEntry.day}): ${describeScheduleWorkout(tomorrowEntry)}`,
+        badge: `${todayEntry.week} • ${todayEntry.phase}`,
+        duration: `Shift hari ini: ${todayEntry.shift} (Tercatat ${(todayActs.reduce((s, a) => s + (a.distance || 0), 0) / 1000).toFixed(2)} km)`,
+        intensity: tomorrowEntry.strength ? `Strength besok: ${tomorrowEntry.strength}` : `Shift besok: ${tomorrowEntry.shift}`,
+        reason: tomorrowEntry.notes || todayEntry.notes,
+      };
+    } else {
+      nextWorkout = {
+        title: `${workoutText}${strengthText}`,
+        badge: `${todayEntry.week} • ${todayEntry.phase}`,
+        duration: `Shift: ${todayEntry.shift}`,
+        intensity: todayEntry.strength ? `Strength: ${todayEntry.strength}` : "Tanpa sesi strength",
+        reason: todayEntry.notes || "Ikuti aturan shift dan jaga usaha di zona target.",
+      };
+    }
   } else {
-    nextWorkout = {
-      title: "Steady Aerobic Run 5 km + 4x Strides",
-      badge: "Bangun Konsistensi",
-      duration: "30–40 menit",
-      intensity: "Zona 2–3 + sprint ringan 15 detik di akhir",
-      reason: `Volume minggu ini ${thisWeekKm} dari ${targetKm} km. Lari aerobik terukur menjaga ritme sekaligus melatih efisiensi langkah.`,
-    };
+    const lastRunKm = lastRun ? (lastRun.distance || 0) / 1000 : 0;
+    const lastRunHr = lastRun?.average_heartrate || 0;
+
+    if (!lastActivity || daysSinceLast >= 4) {
+      nextWorkout = {
+        title: "Easy Shakeout Run 3–5 km",
+        badge: "Mulai Kembali",
+        duration: "25–35 menit",
+        intensity: "Zona 2 (HR santai, bisa ngobrol)",
+        reason:
+          daysSinceLast === null
+            ? "Belum ada aktivitas tercatat baru-baru ini. Mulai dengan lari ringan untuk membangun ritme."
+            : `Sudah ${daysSinceLast} hari sejak aktivitas terakhir Anda. Lari ringan membantu adaptasi sendi dan kardio tanpa stres berlebih.`,
+      };
+    } else if (lastRunKm >= 12 || lastRunHr >= 170) {
+      nextWorkout = {
+        title: "Recovery Walk / Easy Jog 20–30 menit",
+        badge: "Pemulihan",
+        duration: "20–30 menit",
+        intensity: "Zona 1–2 (< 140 bpm)",
+        reason: `Sesi lari terakhir cukup intens (${lastRunKm.toFixed(1)} km${
+          lastRunHr ? `, avg HR ${Math.round(lastRunHr)} bpm` : ""
+        }). Fokus pemulihan aktif agar otot siap untuk sesi berikutnya.`,
+      };
+    } else if (progressPct >= 100) {
+      nextWorkout = {
+        title: "Cross-Training / Core & Mobility 25 menit",
+        badge: "Target Tercapai",
+        duration: "25 menit",
+        intensity: "Ringan – Sedang",
+        reason: `Target mingguan ${targetKm} km sudah tercapai (${thisWeekKm} km). Jaga kebugaran dengan latihan kekuatan inti atau mobilitas.`,
+      };
+    } else {
+      nextWorkout = {
+        title: "Steady Aerobic Run 5 km + 4x Strides",
+        badge: "Bangun Konsistensi",
+        duration: "30–40 menit",
+        intensity: "Zona 2–3 + sprint ringan 15 detik di akhir",
+        reason: `Volume minggu ini ${thisWeekKm} dari ${targetKm} km. Lari aerobik terukur menjaga ritme sekaligus melatih efisiensi langkah.`,
+      };
+    }
   }
 
   let loadNote = "Volume mingguan terjaga dengan baik.";
@@ -346,6 +427,15 @@ function buildCoachingInsights(activities, plan) {
     },
     nextWorkout,
     loadNote,
+    schedule: {
+      raceName: schedule.raceName,
+      raceDate: schedule.raceDate,
+      raceCountdownDays,
+      totalWeeks: schedule.totalWeeks,
+      currentWeek,
+      today: todayEntry,
+      weekDays,
+    },
   };
 }
 
@@ -535,6 +625,18 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/plan" && req.method === "GET") {
       const plan = readJson(PLAN_FILE, DEFAULT_PLAN);
       return sendJson(res, 200, plan);
+    }
+
+    if (pathname === "/api/schedule" && req.method === "GET") {
+      const schedule = loadSchedule();
+      const weekFilter = reqUrl.searchParams.get("week");
+      const days = weekFilter ? schedule.days.filter((d) => d.week === weekFilter) : schedule.days;
+      return sendJson(res, 200, {
+        raceName: schedule.raceName,
+        raceDate: schedule.raceDate,
+        totalWeeks: schedule.totalWeeks,
+        days,
+      });
     }
 
     if (pathname === "/api/plan" && req.method === "POST") {

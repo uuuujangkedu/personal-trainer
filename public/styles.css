@@ -619,6 +619,77 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.schedule-row.is-today {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.schedule-row.is-done {
+  border-color: #b7e1c7;
+  background: var(--ok-soft);
+}
+
+.schedule-day {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.schedule-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.shift-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.shift-tag.shift-off {
+  color: var(--ok);
+  border-color: #b7e1c7;
+}
+
+.shift-tag.shift-malam {
+  color: var(--warn);
+  border-color: #f4d8a8;
+}
+
+.schedule-workout {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.schedule-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
 @media (min-width: 768px) {
   body {
     padding-bottom: 24px;

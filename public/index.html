@@ -96,21 +96,34 @@
       <div class="stats-row">
         <article class="card stat-card">
           <span class="stat-label">Sesi Minggu Ini</span>
-          <strong id="stat-sessions" class="stat-value">0 / 4</strong>
+          <strong id="stat-sessions" class="stat-value">0 / 5</strong>
         </article>
         <article class="card stat-card">
-          <span class="stat-label">Rata-rata Pace (Lari)</span>
+          <span class="stat-label">Elevasi Minggu Ini</span>
+          <strong id="stat-elev" class="stat-value">0 m</strong>
+        </article>
+        <article class="card stat-card">
+          <span class="stat-label">Rata-rata Pace / HR</span>
           <strong id="stat-pace" class="stat-value">-</strong>
+          <span id="stat-hr" class="subtitle">-</span>
         </article>
         <article class="card stat-card">
-          <span class="stat-label">Rata-rata HR (Lari)</span>
-          <strong id="stat-hr" class="stat-value">-</strong>
-        </article>
-        <article class="card stat-card">
-          <span class="stat-label">Total Lari YTD</span>
-          <strong id="stat-ytd" class="stat-value">-</strong>
+          <span class="stat-label">Menuju Race (5 Jun '27)</span>
+          <strong id="stat-race" class="stat-value">-</strong>
+          <span id="stat-ytd" class="subtitle">-</span>
         </article>
       </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3 id="schedule-week-title">Jadwal Minggu Ini</h3>
+            <p id="schedule-week-sub" class="subtitle"></p>
+          </div>
+          <select id="week-selector" aria-label="Pilih minggu program"></select>
+        </div>
+        <div id="week-schedule-list" class="schedule-list"></div>
+      </article>
 
       <article class="card">
         <div class="card-head">
@@ -156,6 +169,7 @@
             <label>
               <span>Hari Long Run Pilihan</span>
               <select id="plan-day">
+                <option value="Sesuai Shift OFF">Sesuai Shift OFF</option>
                 <option value="Sabtu">Sabtu</option>
                 <option value="Minggu">Minggu</option>
                 <option value="Jumat">Jumat</option>

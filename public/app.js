@@ -127,10 +127,19 @@ function renderDashboard(data) {
 
   // Summary stat cards
   document.getElementById("stat-sessions").textContent = `${coaching.weekly.sessions} / ${coaching.weekly.targetSessions}`;
+  document.getElementById("stat-elev").textContent = `${coaching.weekly.elevationM || 0} m`;
   document.getElementById("stat-pace").textContent = formatPaceFromSec(coaching.metrics.avgPaceSec);
-  document.getElementById("stat-hr").textContent = coaching.metrics.avgHr ? `${coaching.metrics.avgHr} bpm` : "-";
+  document.getElementById("stat-hr").textContent = coaching.metrics.avgHr ? `Avg HR ${coaching.metrics.avgHr} bpm` : "Belum ada data HR";
   const ytdKm = stats?.ytd_run_totals?.distance ? `${(stats.ytd_run_totals.distance / 1000).toFixed(0)} km` : "-";
-  document.getElementById("stat-ytd").textContent = ytdKm;
+  document.getElementById("stat-race").textContent = coaching.schedule
+    ? `${coaching.schedule.raceCountdownDays} hari`
+    : "-";
+  document.getElementById("stat-ytd").textContent = `YTD ${ytdKm}`;
+
+  if (coaching.schedule) {
+    populateWeekSelector(coaching.schedule.currentWeek, coaching.schedule.totalWeeks || 26);
+    renderWeekSchedule(coaching.schedule.weekDays, coaching.schedule.currentWeek);
+  }
 
   // Recent 5 activities on Coach tab
   const coachList = document.getElementById("coach-recent-list");
@@ -144,8 +153,66 @@ function renderDashboard(data) {
   // Plan form
   document.getElementById("plan-goal").value = plan.goalName || "";
   document.getElementById("plan-km").value = plan.weeklyDistanceKm || 25;
-  document.getElementById("plan-sessions").value = plan.weeklySessions || 4;
-  document.getElementById("plan-day").value = plan.preferredLongRunDay || "Minggu";
+  document.getElementById("plan-sessions").value = plan.weeklySessions || 5;
+  document.getElementById("plan-day").value = plan.preferredLongRunDay || "Sesuai Shift OFF";
+}
+
+function populateWeekSelector(currentWeek, totalWeeks) {
+  const select = document.getElementById("week-selector");
+  if (!select) return;
+  if (select.options.length === 0) {
+    for (let i = 1; i <= totalWeeks; i++) {
+      const opt = document.createElement("option");
+      opt.value = `W${i}`;
+      opt.textContent = `Minggu W${i}`;
+      select.appendChild(opt);
+    }
+  }
+  select.value = currentWeek;
+}
+
+function renderWeekSchedule(days, weekCode) {
+  const listEl = document.getElementById("week-schedule-list");
+  const titleEl = document.getElementById("schedule-week-title");
+  const subEl = document.getElementById("schedule-week-sub");
+  if (!listEl) return;
+
+  const phase = days[0]?.phase || "";
+  titleEl.textContent = `Jadwal ${weekCode}${phase ? ` · ${phase}` : ""}`;
+  subEl.textContent = days.length ? `${days[0].dateLabel} – ${days[days.length - 1].dateLabel}` : "";
+
+  if (!days.length) {
+    listEl.innerHTML = `<p class="muted">Jadwal untuk ${escapeHtml(weekCode)} tidak ditemukan.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = days
+    .map((d) => {
+      const shiftClass = /OFF/i.test(d.shift) ? "shift-off" : /MALAM/i.test(d.shift) ? "shift-malam" : "";
+      const rowClass = d.completed ? "is-done" : d.isToday ? "is-today" : "";
+      const statusBadge = d.completed
+        ? `<span class="badge badge-ok">✓ ${d.loggedKm > 0 ? `${d.loggedKm} km` : "Selesai"}</span>`
+        : d.isToday
+        ? `<span class="badge badge-accent">Hari Ini</span>`
+        : "";
+      const workout = d.workoutSummary || [d.longRun, d.quality, d.easy].filter(Boolean).join(" • ") || "Rest / Recovery";
+      const strength = d.strength ? ` • ${d.strength}` : "";
+      return `
+        <div class="schedule-row ${rowClass}">
+          <div>
+            <div class="schedule-day">${escapeHtml(d.day)}, ${escapeHtml(d.dateLabel)}</div>
+            <div class="schedule-tags">
+              <span class="shift-tag ${shiftClass}">${escapeHtml(d.shift)}</span>
+              ${d.longRun ? `<span class="shift-tag">KEY / LONG</span>` : ""}
+            </div>
+            <div class="schedule-workout">${escapeHtml(workout)}${escapeHtml(strength)}</div>
+            ${d.notes ? `<div class="schedule-note">${escapeHtml(d.notes)}</div>` : ""}
+          </div>
+          <div>${statusBadge}</div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderActivitiesList() {
@@ -307,6 +374,19 @@ document.getElementById("demo-btn").addEventListener("click", async () => {
 document.getElementById("exit-demo-btn").addEventListener("click", async () => {
   state.demoMode = false;
   await loadDashboard();
+});
+
+document.getElementById("week-selector").addEventListener("change", async (e) => {
+  const weekCode = e.target.value;
+  if (state.dashboard?.coaching?.schedule?.currentWeek === weekCode) {
+    renderWeekSchedule(state.dashboard.coaching.schedule.weekDays, weekCode);
+    return;
+  }
+  const res = await fetch(`/api/schedule?week=${encodeURIComponent(weekCode)}`);
+  if (res.ok) {
+    const data = await res.json();
+    renderWeekSchedule(data.days || [], weekCode);
+  }
 });
 
 document.getElementById("plan-form").addEventListener("submit", async (e) => {
