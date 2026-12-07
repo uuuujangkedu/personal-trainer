@@ -116,7 +116,11 @@ function renderDashboard(data) {
 
   const days = coaching.metrics.daysSinceLast;
   document.getElementById("days-since-chip").textContent =
-    days === null ? "Belum ada data" : days === 0 ? "Latihan hari ini" : `${days} hari lalu`;
+    days === null
+      ? "Belum ada aktivitas"
+      : days === 0
+      ? "Aktivitas terakhir: hari ini"
+      : `Aktivitas terakhir: ${days} hari lalu`;
 
   // Weekly progress
   document.getElementById("week-km").textContent = coaching.weekly.distanceKm.toFixed(1);

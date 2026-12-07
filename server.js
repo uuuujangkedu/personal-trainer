@@ -436,8 +436,19 @@ function buildCoachingInsights(activities, plan) {
 
   const lastActivity = activities[0] || null;
   const lastRun = runs[0] || null;
-  const daysSinceLast = lastActivity
-    ? Math.floor((now - new Date(lastActivity.start_date_local || lastActivity.start_date)) / 86400000)
+  const todayStr = getJakartaDateStr(now);
+  const lastActivityDateStr = lastActivity
+    ? String(lastActivity.start_date_local || lastActivity.start_date || "").slice(0, 10)
+    : null;
+  const daysSinceLast = lastActivityDateStr
+    ? Math.max(
+        0,
+        Math.round(
+          (new Date(`${todayStr}T00:00:00+07:00`).getTime() -
+            new Date(`${lastActivityDateStr}T00:00:00+07:00`).getTime()) /
+            86400000
+        )
+      )
     : null;
 
   const recentRunsWithHr = runs.slice(0, 6).filter((r) => r.average_heartrate);
@@ -466,7 +477,6 @@ function buildCoachingInsights(activities, plan) {
   }
 
   const schedule = loadSchedule();
-  const todayStr = getJakartaDateStr(now);
   const todayEntry = schedule.days.find((d) => d.date === todayStr) || schedule.days[0] || null;
   const currentWeek = todayEntry ? todayEntry.week : "W1";
   const weekDays = schedule.days
@@ -503,16 +513,16 @@ function buildCoachingInsights(activities, plan) {
       nextWorkout = {
         title: `Selesai Hari Ini! Besok (${tomorrowEntry.day}): ${describeScheduleWorkout(tomorrowEntry)}`,
         badge: `${todayEntry.week} • ${todayEntry.phase}`,
-        duration: `Shift hari ini: ${todayEntry.shift} (Tercatat ${(todayActs.reduce((s, a) => s + (a.distance || 0), 0) / 1000).toFixed(2)} km)`,
-        intensity: tomorrowEntry.strength ? `Strength besok: ${tomorrowEntry.strength}` : `Shift besok: ${tomorrowEntry.shift}`,
+        duration: `${todayEntry.shift} (Tercatat ${(todayActs.reduce((s, a) => s + (a.distance || 0), 0) / 1000).toFixed(2)} km)`,
+        intensity: tomorrowEntry.strength || `Shift besok: ${tomorrowEntry.shift}`,
         reason: tomorrowEntry.notes || todayEntry.notes,
       };
     } else {
       nextWorkout = {
         title: `${workoutText}${strengthText}`,
         badge: `${todayEntry.week} • ${todayEntry.phase}`,
-        duration: `Shift: ${todayEntry.shift}`,
-        intensity: todayEntry.strength ? `Strength: ${todayEntry.strength}` : "Tanpa sesi strength",
+        duration: todayEntry.shift || "-",
+        intensity: todayEntry.strength || "Tidak ada sesi strength",
         reason: todayEntry.notes || "Ikuti aturan shift dan jaga usaha di zona target.",
       };
     }
