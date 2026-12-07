@@ -592,11 +592,73 @@ async function initApp() {
   }
 
   await loadDashboard();
+  await loadZeppRecovery();
   if (state.status.authenticated) {
     await loadNotificationSettings();
   }
   await loadCoachHistory();
   registerServiceWorker();
+}
+
+async function loadZeppRecovery(forceRefresh = false) {
+  const subEl = document.getElementById("zepp-subtitle");
+  const badgeEl = document.getElementById("zepp-status-badge");
+  const noteEl = document.getElementById("zepp-note");
+  const gridEl = document.getElementById("zepp-metrics-grid");
+  if (!subEl) return;
+
+  const query = state.demoMode && !state.status?.authenticated
+    ? "?demo=1"
+    : forceRefresh
+    ? "?refresh=1"
+    : "";
+
+  try {
+    const res = await fetch(`/api/zepp${query}`);
+    if (!res.ok) {
+      gridEl.classList.add("hidden");
+      noteEl.classList.remove("hidden");
+      noteEl.textContent = "Login sebagai Owner untuk melihat data Zepp.";
+      return;
+    }
+    const data = await res.json();
+    if (!data.configured) {
+      badgeEl.textContent = "Belum Terhubung";
+      subEl.textContent = "Opsional: sambungkan jam Amazfit / Zepp";
+      gridEl.classList.add("hidden");
+      noteEl.classList.remove("hidden");
+      noteEl.innerHTML = "Isi <code>ZEPP_EMAIL</code> &amp; <code>ZEPP_PASSWORD</code> di <code>~/zepp-mcp/.env</code> di VPS lalu klik Sync agar data tidur, HRV, &amp; readiness ikut terbaca oleh AI Coach.";
+      return;
+    }
+    if (!data.ok || !data.latest) {
+      badgeEl.textContent = "Error";
+      subEl.textContent = "Gagal mengambil data Zepp";
+      gridEl.classList.add("hidden");
+      noteEl.classList.remove("hidden");
+      noteEl.textContent = data.error || "Periksa kredensial Zepp di ~/zepp-mcp/.env.";
+      return;
+    }
+
+    const l = data.latest;
+    gridEl.classList.remove("hidden");
+    noteEl.classList.add("hidden");
+    badgeEl.textContent = data.demo ? "Demo" : `Update ${l.date || ""}`;
+    const sleepDetail =
+      l.deepMin != null || l.remMin != null
+        ? ` (Deep ${l.deepMin ?? "-"}m · REM ${l.remMin ?? "-"}m)`
+        : "";
+    subEl.textContent = l.steps ? `Langkah hari ini: ${Number(l.steps).toLocaleString("id-ID")}` : "Data jam tangan Zepp / Amazfit";
+    document.getElementById("zepp-sleep").textContent = l.sleepHours != null ? `${l.sleepHours} jam${sleepDetail}` : "-";
+    document.getElementById("zepp-readiness").textContent = l.readiness != null ? `${l.readiness} / 100` : "-";
+    document.getElementById("zepp-hrv").textContent = `${l.hrvMs != null ? `${Math.round(l.hrvMs)} ms` : "-"} / ${
+      l.restingHr != null ? `${Math.round(l.restingHr)} bpm` : "-"
+    }`;
+    document.getElementById("zepp-body").textContent = `${l.bodyCharge != null ? l.bodyCharge : "-"} / Stress ${
+      l.stressAvg != null ? Math.round(l.stressAvg) : "-"
+    }`;
+  } catch {
+    subEl.textContent = "Tidak dapat memuat data Zepp";
+  }
 }
 
 async function registerServiceWorker() {
@@ -716,7 +778,10 @@ document.getElementById("cal-next-btn").addEventListener("click", () => {
 document.getElementById("modal-close-btn").addEventListener("click", closeActivityModal);
 document.getElementById("modal-close-bg").addEventListener("click", closeActivityModal);
 
-document.getElementById("refresh-btn").addEventListener("click", () => loadDashboard(true));
+document.getElementById("refresh-btn").addEventListener("click", async () => {
+  await loadDashboard(true);
+  await loadZeppRecovery(true);
+});
 
 document.getElementById("demo-btn").addEventListener("click", async () => {
   state.demoMode = true;

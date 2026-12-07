@@ -68,6 +68,15 @@ async function run() {
     const unauthCoach = await fetch(`${BASE_URL}/api/coach/history`);
     assert.strictEqual(unauthCoach.status, 401, "Guest should get 401 on /api/coach/history");
 
+    const unauthZepp = await fetch(`${BASE_URL}/api/zepp`);
+    assert.strictEqual(unauthZepp.status, 401, "Guest should get 401 on /api/zepp");
+
+    const demoZepp = await fetch(`${BASE_URL}/api/zepp?demo=1`);
+    assert.strictEqual(demoZepp.status, 200, "GET /api/zepp?demo=1 should return 200");
+    const demoZeppJson = await demoZepp.json();
+    assert.strictEqual(demoZeppJson.demo, true);
+    assert.ok(demoZeppJson.latest && typeof demoZeppJson.latest.sleepHours === "number");
+
     // Demo dashboard should still be public
     const demoRes = await fetch(`${BASE_URL}/api/dashboard?demo=1`);
     assert.strictEqual(demoRes.status, 200, "GET /api/dashboard?demo=1 should return 200");

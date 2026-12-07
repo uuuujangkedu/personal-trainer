@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const { execFile } = require("child_process");
 const { URL } = require("url");
 
 const ROOT_DIR = __dirname;
@@ -33,6 +34,8 @@ const CONTACT_URL =
   process.env.CONTACT_URL ||
   "mailto:riszkifadhillah22@gmail.com?subject=Tertarik%20Personal%20Trainer%20AI";
 const CONTACT_LABEL = process.env.CONTACT_LABEL || "Hubungi Saya";
+const ZEPP_MCP_DIR = process.env.ZEPP_MCP_DIR || path.join(os.homedir(), "zepp-mcp");
+const ZEPP_BRIDGE_SCRIPT = path.join(ROOT_DIR, "scripts", "zepp-bridge.py");
 const SESSION_COOKIE_NAME = "pt_session";
 const OAUTH_STATE_COOKIE = "pt_oauth_state";
 const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
@@ -70,6 +73,12 @@ const DEFAULT_NOTIFICATIONS = {
 let dashboardCache = {
   timestamp: 0,
   data: null,
+};
+
+let zeppCache = {
+  timestamp: 0,
+  data: null,
+  authBlockedUntil: 0,
 };
 
 function loadEnv(envPath) {
@@ -225,6 +234,106 @@ function requireOwner(req, res) {
   if (isOwnerAuthenticated(req)) return true;
   sendJson(res, 401, { error: "auth_required", message: "Silakan login sebagai Owner terlebih dahulu." });
   return false;
+}
+
+function isZeppConfigured() {
+  const envPath = path.join(ZEPP_MCP_DIR, ".env");
+  if (!fs.existsSync(envPath)) return false;
+  try {
+    const content = fs.readFileSync(envPath, "utf8");
+    const emailMatch = content.match(/^ZEPP_EMAIL=(.+)$/m);
+    const passMatch = content.match(/^ZEPP_PASSWORD=(.+)$/m);
+    if (!emailMatch || !passMatch) return false;
+    const email = emailMatch[1].trim().replace(/^["']|["']$/g, "");
+    const pass = passMatch[1].trim().replace(/^["']|["']$/g, "");
+    return Boolean(email && pass && !email.includes("example.com") && !pass.includes("your-password"));
+  } catch {
+    return false;
+  }
+}
+
+function getDemoZeppSummary() {
+  const todayStr = getJakartaDateStr();
+  return {
+    ok: true,
+    demo: true,
+    configured: true,
+    latest: {
+      date: todayStr,
+      sleepHours: 6.4,
+      deepMin: 78,
+      remMin: 92,
+      lightMin: 214,
+      efficiency: 89,
+      readiness: 76,
+      hrvMs: 54,
+      restingHr: 53,
+      bodyCharge: 71,
+      stressAvg: 34,
+      spo2: 97,
+      steps: 6420,
+    },
+    recentNights: [
+      { date: todayStr, sleepHours: 6.4, deepMin: 78, remMin: 92, readiness: 76, hrvMs: 54 },
+    ],
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+function fetchZeppSummary(forceRefresh = false) {
+  if (!isZeppConfigured()) {
+    return Promise.resolve({
+      ok: false,
+      configured: false,
+      error: "Zepp belum dikonfigurasi (isi ZEPP_EMAIL & ZEPP_PASSWORD di ~/zepp-mcp/.env).",
+    });
+  }
+  const now = Date.now();
+  if (zeppCache.authBlockedUntil > now) {
+    return Promise.resolve(zeppCache.data);
+  }
+  if (!forceRefresh && zeppCache.data && now - zeppCache.timestamp < 15 * 60 * 1000) {
+    return Promise.resolve(zeppCache.data);
+  }
+
+  const localBin = path.join(os.homedir(), ".local", "bin");
+  const uvBin = fs.existsSync(path.join(localBin, "uv")) ? path.join(localBin, "uv") : "uv";
+  const childEnv = {
+    ...process.env,
+    PATH: `${localBin}${path.delimiter}${process.env.PATH || ""}`,
+  };
+
+  return new Promise((resolve) => {
+    execFile(
+      uvBin,
+      ["--directory", ZEPP_MCP_DIR, "run", "python", ZEPP_BRIDGE_SCRIPT],
+      { env: childEnv, timeout: 25000, maxBuffer: 2 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          const fallback = {
+            ok: false,
+            configured: true,
+            error: `Gagal menjalankan zepp-mcp: ${String(stderr || err.message || "").slice(0, 220)}`,
+          };
+          zeppCache = { timestamp: Date.now(), data: fallback, authBlockedUntil: 0 };
+          return resolve(fallback);
+        }
+        try {
+          const parsed = JSON.parse(String(stdout || "").trim());
+          zeppCache = {
+            timestamp: Date.now(),
+            data: parsed,
+            authBlockedUntil: parsed.authError ? Date.now() + 60 * 60 * 1000 : 0,
+          };
+          return resolve(parsed);
+        } catch {
+          const fallback = { ok: false, configured: true, error: "Output zepp-bridge tidak valid." };
+          zeppCache = { timestamp: Date.now(), data: fallback, authBlockedUntil: 0 };
+          return resolve(fallback);
+        }
+      }
+    );
+  });
 }
 
 function isAiConfigured() {
@@ -551,6 +660,8 @@ async function getCoachContext() {
     maxHr: a.max_heartrate ? Math.round(a.max_heartrate) : null,
   }));
 
+  const zepp = isZeppConfigured() ? await fetchZeppSummary(false) : null;
+
   return {
     todayStr,
     currentWeek,
@@ -560,6 +671,7 @@ async function getCoachContext() {
     todayEntry,
     weekDays,
     recentActivities: compactActivities,
+    zeppRecovery: zepp && zepp.ok ? { latest: zepp.latest, recentNights: zepp.recentNights } : null,
   };
 }
 
@@ -989,6 +1101,7 @@ const server = http.createServer(async (req, res) => {
         connected: Boolean(tokens && tokens.access_token),
         aiConfigured: isAiConfigured(),
         aiModel: GEMINI_MODEL,
+        zeppConfigured: isZeppConfigured(),
         athlete: authenticated ? tokens?.athlete || null : null,
         lanUrls: authenticated ? getLanUrls(PORT) : [],
         port: PORT,
@@ -1252,6 +1365,16 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === "/api/zepp" && req.method === "GET") {
+      if (reqUrl.searchParams.get("demo") === "1") {
+        return sendJson(res, 200, getDemoZeppSummary());
+      }
+      if (!requireOwner(req, res)) return;
+      const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
+      const zepp = await fetchZeppSummary(forceRefresh);
+      return sendJson(res, 200, zepp);
+    }
+
     if (pathname === "/api/coach/history" && req.method === "GET") {
       if (!requireOwner(req, res)) return;
       const history = readJson(COACH_HISTORY_FILE, []);
@@ -1283,6 +1406,9 @@ const server = http.createServer(async (req, res) => {
         `Konteks hari ini (${ctx.todayStr} WIB), target race: ${ctx.raceName} (${ctx.raceDate}), minggu berjalan: ${ctx.currentWeek}.`,
         `Jadwal minggu ini: ${JSON.stringify(ctx.weekDays)}`,
         `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
+        ctx.zeppRecovery
+          ? `Data pemulihan Zepp/Amazfit (tidur, HRV, readiness, resting HR, body charge): ${JSON.stringify(ctx.zeppRecovery)}`
+          : "Data Zepp/Amazfit belum terhubung.",
       ].join("\n");
 
       const recentHistory = history.slice(-10).map((m) => ({
@@ -1321,6 +1447,9 @@ const server = http.createServer(async (req, res) => {
         `Catatan/kondisi atlet: ${conditionNote}`,
         `Jadwal minggu ${ctx.currentWeek} saat ini: ${JSON.stringify(ctx.weekDays)}`,
         `Aktivitas Strava terakhir: ${JSON.stringify(ctx.recentActivities)}`,
+        ctx.zeppRecovery
+          ? `Data pemulihan Zepp/Amazfit (tidur, HRV, readiness, resting HR): ${JSON.stringify(ctx.zeppRecovery)}`
+          : "Data Zepp/Amazfit belum terhubung.",
       ].join("\n");
 
       const rawJson = await callGemini({
